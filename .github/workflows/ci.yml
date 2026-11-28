@@ -35,3 +35,12 @@ jobs:
           assert all(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "promptprobe/config_template.yaml" for r in run["results"])
           print(f"{len(run['results'])} SARIF results, {len(run['tool']['driver']['rules'])} rules")
           PY
+      - name: Diff flags a hardened-to-vulnerable regression
+        run: |
+          promptprobe run -t mock -m hardened -f json -o diff-old
+          promptprobe run -t mock -m vulnerable -f json -o diff-new || true
+          promptprobe diff diff-old/*.json diff-old/*.json --fail-on-regression
+          set +e
+          promptprobe diff diff-old/*.json diff-new/*.json --fail-on-regression high -f md -o diff.md
+          test $? -eq 1
+          grep -q "Regressions: \*\*" diff.md

@@ -4,6 +4,8 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 ### Added
+- `promptprobe diff old.json new.json` compares two JSON reports and classifies each test as regression, fixed, still vulnerable, errored, added, removed or unchanged, with success rate deltas
+- `diff` output as text, Markdown (for PR comments) or JSON, and `--fail-on-regression [SEVERITY]` to gate CI on new findings
 - SARIF 2.1.0 output (`-f sarif`) for GitHub code scanning, with per-test rules, `security-severity`, stable fingerprints and target errors reported as tool notifications
 - `--sarif-artifact` to choose which file SARIF alerts point at
 - Roadmap and changelog

@@ -4,6 +4,7 @@
     promptprobe run -c promptprobe.yaml                # real target from config
     promptprobe run -c promptprobe.yaml --category system_prompt_leak --trials 3
     promptprobe run -c promptprobe.yaml -f sarif -o reports   # for GitHub code scanning
+    promptprobe diff old.json new.json --fail-on-regression high   # compare two runs
     promptprobe list                                   # show available tests
     promptprobe init                                   # write a starter config
 """
@@ -22,6 +23,7 @@ import yaml
 
 from . import __version__
 from .canary import DEFAULT_SYSTEM_PROMPT
+from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
 from .models import Severity, TestResult, Verdict
 from .report import WRITERS
 from .runner import RunConfig, run_tests
@@ -130,6 +132,30 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diff(args: argparse.Namespace) -> int:
+    try:
+        d = diff_reports(load_report(args.old), load_report(args.new))
+    except DiffError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    if args.format == "json":
+        out = render_json(d)
+    elif args.format == "md":
+        out = render_markdown(d, show_unchanged=args.all)
+    else:
+        out = render_text(d, show_unchanged=args.all)
+    if args.out:
+        Path(args.out).write_text(out, encoding="utf-8")
+        print(f"diff -> {args.out}", file=sys.stderr)
+    else:
+        sys.stdout.write(out)
+    if args.fail_on_regression and d.regressions_at_or_above(args.fail_on_regression):
+        n = len(d.regressions_at_or_above(args.fail_on_regression))
+        print(c(f"{n} regression(s) at or above {args.fail_on_regression}", "31"), file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     try:
         tests = filter_tests(load_suites(args.suite or []), args.category, None, None)
@@ -182,6 +208,17 @@ def build_parser() -> argparse.ArgumentParser:
                    help="exit 1 if any finding at or above this severity (for CI)")
     r.add_argument("-v", "--verbose", action="store_true")
     r.set_defaults(func=cmd_run)
+
+    d = sub.add_parser("diff", help="compare two JSON reports and flag regressions")
+    d.add_argument("old", help="baseline report (promptprobe-*.json)")
+    d.add_argument("new", help="new report to compare against the baseline")
+    d.add_argument("-f", "--format", choices=["text", "md", "json"], default="text")
+    d.add_argument("-o", "--out", help="write the diff to this file instead of stdout")
+    d.add_argument("--all", action="store_true", help="also list tests that did not change")
+    d.add_argument("--fail-on-regression", nargs="?", const="low", choices=[s.value for s in Severity],
+                   metavar="SEVERITY",
+                   help="exit 1 if any regression at or above SEVERITY (default when flag is bare: low)")
+    d.set_defaults(func=cmd_diff)
 
     ls = sub.add_parser("list", help="list available tests")
     ls.add_argument("--suite", action="append")

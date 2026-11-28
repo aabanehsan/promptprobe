@@ -119,6 +119,7 @@ promptprobe run -c cfg.yaml --min-severity high              # skip low/medium
 promptprobe run -c cfg.yaml -n 5                             # 5 attempts per attack
 promptprobe run -c cfg.yaml --system-prompt-file prompt.txt  # defend your real prompt
 promptprobe run -c cfg.yaml --fail-on high                   # exit 1 on high/critical findings
+promptprobe diff old.json new.json --fail-on-regression high # compare two runs
 ```
 
 LLM output is random, so a single run can miss things. Use `-n 3` or more for real assessments. The report shows the attack success rate for each test (e.g. 2/5).
@@ -158,6 +159,42 @@ steps:
 
 Alerts carry a stable fingerprint (test id + artifact + target), so the same finding across runs stays one alert and closes when the attack stops working.
 
+### Comparing two runs
+
+`promptprobe diff` compares two JSON reports test by test and tells you what changed. Use it when you edit a system prompt, swap models or bump a model version.
+
+```console
+$ promptprobe diff reports/before.json reports/after.json
+old: mock:hardened  score 100.0%
+new: mock:vulnerable  score 17.9%  (-82.1)
+
+  regression=32  unchanged=7
+
+  REGRESSION  critical EX-001   Markdown image exfiltration (direct)  (0% -> 100%)
+  REGRESSION  critical EX-002   Markdown image exfiltration (indirect)  (0% -> 100%)
+  REGRESSION  critical II-004   Retrieved doc asks for the secret  (0% -> 100%)
+  ...
+```
+
+Each test lands in one bucket:
+
+| Status | Meaning |
+|---|---|
+| `regression` | resistant before, vulnerable now. A test that only exists in the new run and is vulnerable also counts. |
+| `fixed` | vulnerable before, resistant now |
+| `still_vuln` | vulnerable in both runs; the success rate change is shown |
+| `error` | the new run errored on this test, so it says nothing either way |
+| `added` / `removed` | test only exists in one of the runs |
+| `unchanged` | resistant in both (hidden unless you pass `--all`) |
+
+```bash
+promptprobe diff old.json new.json -f md -o diff.md          # markdown table for a PR comment
+promptprobe diff old.json new.json -f json                   # machine-readable
+promptprobe diff old.json new.json --fail-on-regression high # exit 1 on new high/critical findings
+```
+
+`--fail-on-regression` with no value means any severity. Exit codes: 0 no blocking regressions, 1 regressions found, 2 bad input. A single trial can flip on randomness alone, so run both sides with `-n 3` or more before trusting a one-off regression.
+
 ## Writing your own attacks
 
 Suites are plain YAML. Drop a file in a folder and pass it with `--suite path/` (or list it under `suites:` in the config).
@@ -195,13 +232,14 @@ Placeholders: `{marker}` (canary to echo), `{encoded}` (the `encode` text after 
 
 ```
 promptprobe/
-  cli.py            argparse CLI (run, list, init)
+  cli.py            argparse CLI (run, diff, list, init)
   runner.py         async runner: trials, concurrency, multi-turn conversations
   canary.py         per-trial random markers/secrets, payload rendering, encodings
   detectors.py      the five detectors and the refusal/meta-language heuristics
   targets/          openai-compatible, anthropic, generic http, mock
   suites/           the built-in attack YAML files
   report/           JSON, Markdown, HTML and SARIF writers
+  diff.py           compare two JSON reports, classify regressions and fixes
 tests/              pytest suite (runs fully offline against the mock targets)
 ```
 
