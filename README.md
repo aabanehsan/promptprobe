@@ -126,6 +126,54 @@ LLM output is random, so a single run can miss things. Use `-n 3` or more for re
 
 ## Using it in CI
 
+### GitHub Action
+
+The repo ships a composite action. It installs promptprobe, runs it, writes a job summary with the score and the top findings, can upload SARIF to code scanning and can diff against a baseline report. It only fails the job after the summary and upload are done, so you always see why it failed.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write      # only needed for upload-sarif
+steps:
+  - uses: actions/checkout@v4
+  - id: probe
+    uses: aabanehsan/promptprobe@main   # pin to a commit SHA for real use
+    with:
+      config: promptprobe.yaml
+      system-prompt-file: prompts/system.txt
+      trials: "3"
+      fail-on: high
+      upload-sarif: "true"
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+  - uses: actions/upload-artifact@v4
+    if: always()
+    with:
+      name: promptprobe-reports
+      path: ${{ steps.probe.outputs.report-dir }}
+```
+
+| Input | Default | What it does |
+|---|---|---|
+| `config` | | YAML config file |
+| `target`, `model` | | override the config's target type and model |
+| `system-prompt-file` | | prompt to defend; SARIF alerts point here |
+| `trials` | `3` | attempts per test |
+| `fail-on` | `high` | fail on findings at or above this severity; empty never fails on findings |
+| `format` | `json,md,html,sarif` | report formats (`json` is always added) |
+| `output-dir` | `promptprobe-reports` | report folder |
+| `baseline` | | earlier JSON report to diff against |
+| `fail-on-regression` | | with `baseline`, fail on regressions at or above this severity |
+| `upload-sarif` | `false` | upload SARIF to code scanning |
+| `extra-args` | | more `promptprobe run` flags, split on spaces |
+| `python-version` | `3.12` | Python to install |
+
+Outputs: `resistance-score`, `vulnerable`, `critical`, `high`, `report-json`, `report-dir` and `exit-code` (0 clean, 1 findings at or above `fail-on`, 2 could not run).
+
+API keys go in `env:` on the action step and are read by the target config as usual. Inputs reach the action's shell through environment variables rather than being pasted into the script, so a value like a branch name can't inject commands.
+
+### Plain CLI
+
 `--fail-on` returns exit code 1 when a finding meets the severity threshold, so you can block merges that make your prompt weaker:
 
 ```yaml
@@ -240,6 +288,8 @@ promptprobe/
   suites/           the built-in attack YAML files
   report/           JSON, Markdown, HTML and SARIF writers
   diff.py           compare two JSON reports, classify regressions and fixes
+  gha.py            job summary and step outputs for the GitHub Action
+action.yml          composite GitHub Action
 tests/              pytest suite (runs fully offline against the mock targets)
 ```
 

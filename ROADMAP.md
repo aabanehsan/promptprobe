@@ -6,7 +6,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Retry with exponential backoff on 429/5xx from targets (honors Retry-After, configurable `max_retries`)
 - [x] SARIF output (`-f sarif`) so findings show up in GitHub code scanning
 - [x] `promptprobe diff old.json new.json` to compare two runs and flag regressions
-- [ ] Reusable GitHub Action (`action.yml`) wrapping `promptprobe run`
+- [x] Reusable GitHub Action (`action.yml`) wrapping `promptprobe run`, with job summary, SARIF upload and baseline diff
 - [x] Tests for the HTTP target's `response_path` and header env-var expansion
 
 ## v0.3 — More attack surface
