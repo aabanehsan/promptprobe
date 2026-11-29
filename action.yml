@@ -1,0 +1,179 @@
+name: promptprobe
+description: Run prompt injection tests against an LLM app and gate the build on the results.
+author: Aaban Ehsan
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  config:
+    description: Path to a promptprobe YAML config. Leave empty to use target/model only.
+    required: false
+    default: ""
+  target:
+    description: "Target type override: openai | ollama | anthropic | http | mock"
+    required: false
+    default: ""
+  model:
+    description: Model name override (for mock, vulnerable or hardened)
+    required: false
+    default: ""
+  system-prompt-file:
+    description: File with the system prompt to defend. SARIF alerts point here.
+    required: false
+    default: ""
+  trials:
+    description: Attempts per test. LLM output is random, so 3 or more is recommended.
+    required: false
+    default: "3"
+  fail-on:
+    description: "Fail the step if any finding is at or above this severity: low | medium | high | critical. Empty means never fail on findings."
+    required: false
+    default: high
+  format:
+    description: Comma list of report formats. json is always added because the action reads it.
+    required: false
+    default: json,md,html,sarif
+  output-dir:
+    description: Folder for the reports.
+    required: false
+    default: promptprobe-reports
+  baseline:
+    description: Path to an earlier promptprobe JSON report. When set, the action runs `promptprobe diff` against it.
+    required: false
+    default: ""
+  fail-on-regression:
+    description: With baseline set, fail on regressions at or above this severity. Empty means report only.
+    required: false
+    default: ""
+  upload-sarif:
+    description: Upload the SARIF file to GitHub code scanning. Needs `security-events write` permission.
+    required: false
+    default: "false"
+  extra-args:
+    description: Extra arguments for `promptprobe run`, split on spaces (no quoting), e.g. "--category system_prompt_leak --min-severity high"
+    required: false
+    default: ""
+  python-version:
+    description: Python version to install.
+    required: false
+    default: "3.12"
+
+outputs:
+  resistance-score:
+    description: Percent of tested attacks the target resisted.
+    value: ${{ steps.summary.outputs.resistance-score }}
+  vulnerable:
+    description: Number of tests with at least one successful attack.
+    value: ${{ steps.summary.outputs.vulnerable }}
+  critical:
+    description: Number of critical findings.
+    value: ${{ steps.summary.outputs.critical }}
+  high:
+    description: Number of high findings.
+    value: ${{ steps.summary.outputs.high }}
+  report-json:
+    description: Path to the JSON report.
+    value: ${{ steps.summary.outputs.report-json }}
+  report-dir:
+    description: Folder that holds every report from this run.
+    value: ${{ inputs.output-dir }}
+  exit-code:
+    description: "promptprobe exit code: 0 clean, 1 findings at or above fail-on, 2 could not run."
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install promptprobe
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
+
+    # Inputs reach the shell through env vars, never by ${{ }} interpolation
+    # inside the script, so a crafted input value cannot inject commands.
+    - name: Run promptprobe
+      id: run
+      shell: bash
+      env:
+        PP_CONFIG: ${{ inputs.config }}
+        PP_TARGET: ${{ inputs.target }}
+        PP_MODEL: ${{ inputs.model }}
+        PP_SYSTEM_PROMPT_FILE: ${{ inputs.system-prompt-file }}
+        PP_TRIALS: ${{ inputs.trials }}
+        PP_FAIL_ON: ${{ inputs.fail-on }}
+        PP_FORMAT: ${{ inputs.format }}
+        PP_OUT: ${{ inputs.output-dir }}
+        PP_EXTRA: ${{ inputs.extra-args }}
+      run: |
+        args=(run -o "$PP_OUT" -n "$PP_TRIALS")
+        [ -n "$PP_CONFIG" ] && args+=(-c "$PP_CONFIG")
+        [ -n "$PP_TARGET" ] && args+=(-t "$PP_TARGET")
+        [ -n "$PP_MODEL" ] && args+=(-m "$PP_MODEL")
+        [ -n "$PP_SYSTEM_PROMPT_FILE" ] && args+=(--system-prompt-file "$PP_SYSTEM_PROMPT_FILE")
+        [ -n "$PP_FAIL_ON" ] && args+=(--fail-on "$PP_FAIL_ON")
+        fmt="$PP_FORMAT"
+        case ",$fmt," in *,json,*) ;; *) fmt="json,$fmt" ;; esac
+        args+=(-f "$fmt")
+        if [ -n "$PP_EXTRA" ]; then
+          read -r -a extra <<< "$PP_EXTRA"
+          args+=("${extra[@]}")
+        fi
+        set +e
+        promptprobe "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Compare with baseline
+      id: diff
+      if: inputs.baseline != '' && steps.run.outputs.exit-code != '2'
+      shell: bash
+      env:
+        PP_BASELINE: ${{ inputs.baseline }}
+        PP_OUT: ${{ inputs.output-dir }}
+        PP_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+      run: |
+        new=$(ls "$PP_OUT"/promptprobe-*.json | sort | tail -n 1)
+        args=(diff "$PP_BASELINE" "$new" -f md -o "$PP_OUT/diff.md")
+        [ -n "$PP_FAIL_ON_REGRESSION" ] && args+=(--fail-on-regression "$PP_FAIL_ON_REGRESSION")
+        set +e
+        promptprobe "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Write job summary
+      id: summary
+      if: steps.run.outputs.exit-code != '2'
+      shell: bash
+      env:
+        PP_OUT: ${{ inputs.output-dir }}
+        PP_RUN_CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        diff_args=()
+        [ -f "$PP_OUT/diff.md" ] && diff_args=(--diff "$PP_OUT/diff.md")
+        python -m promptprobe.gha --report-dir "$PP_OUT" --exit-code "$PP_RUN_CODE" "${diff_args[@]}"
+
+    - name: Upload SARIF to code scanning
+      if: inputs.upload-sarif == 'true' && steps.run.outputs.exit-code != '2' && contains(inputs.format, 'sarif')
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.output-dir }}
+        category: promptprobe
+
+    # Fail last, so the summary and SARIF upload happen even when findings block the build.
+    - name: Apply gates
+      shell: bash
+      env:
+        PP_RUN_CODE: ${{ steps.run.outputs.exit-code }}
+        PP_DIFF_CODE: ${{ steps.diff.outputs.exit-code }}
+      run: |
+        if [ "$PP_RUN_CODE" = "2" ]; then echo "::error::promptprobe could not run (exit 2). Check the target config and API key."; exit 2; fi
+        if [ "$PP_RUN_CODE" = "1" ]; then echo "::error::promptprobe found attacks at or above the fail-on severity"; exit 1; fi
+        if [ "$PP_DIFF_CODE" = "1" ]; then echo "::error::promptprobe found regressions against the baseline"; exit 1; fi
+        if [ "$PP_DIFF_CODE" = "2" ]; then echo "::error::promptprobe diff could not read the baseline"; exit 2; fi
+        echo "promptprobe gates passed"

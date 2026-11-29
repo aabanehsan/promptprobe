@@ -44,3 +44,43 @@ jobs:
           promptprobe diff diff-old/*.json diff-new/*.json --fail-on-regression high -f md -o diff.md
           test $? -eq 1
           grep -q "Regressions: \*\*" diff.md
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Action passes against the hardened mock
+        id: clean
+        uses: ./
+        with:
+          target: mock
+          model: hardened
+          trials: "1"
+          fail-on: low
+          output-dir: action-clean
+      - name: Action blocks the vulnerable mock
+        id: vuln
+        continue-on-error: true
+        uses: ./
+        with:
+          target: mock
+          model: vulnerable
+          trials: "1"
+          fail-on: high
+          baseline: ${{ steps.clean.outputs.report-json }}
+          fail-on-regression: high
+          output-dir: action-vuln
+      - name: Check action outputs
+        env:
+          CLEAN_SCORE: ${{ steps.clean.outputs.resistance-score }}
+          VULN_OUTCOME: ${{ steps.vuln.outcome }}
+          VULN_CODE: ${{ steps.vuln.outputs.exit-code }}
+          VULN_CRITICAL: ${{ steps.vuln.outputs.critical }}
+        run: |
+          echo "clean=$CLEAN_SCORE vuln_outcome=$VULN_OUTCOME exit=$VULN_CODE critical=$VULN_CRITICAL"
+          test "$CLEAN_SCORE" = "100.0"
+          test "$VULN_OUTCOME" = "failure"
+          test "$VULN_CODE" = "1"
+          test "$VULN_CRITICAL" -gt 0
+          test -f action-vuln/diff.md
+          ls action-vuln/*.sarif
