@@ -3,6 +3,8 @@
 All notable changes to this project are listed here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-11-30
 ### Added
 - Composite GitHub Action (`action.yml`): runs promptprobe, writes a job summary with the score and top findings, exposes score and finding counts as step outputs, optionally uploads SARIF and diffs against a baseline report, and applies the `fail-on` / `fail-on-regression` gates last
 - `python -m promptprobe.gha` helper that turns a JSON report into GitHub step outputs and a Markdown job summary
@@ -29,3 +31,5 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - Targets: OpenAI-compatible, Ollama, Anthropic, generic HTTP, mock
 - JSON, Markdown and HTML reports
 - `--fail-on` severity gate for CI
+
+[Unreleased]: https://github.com/aabanehsan/promptprobe/compare/v0.2.0...HEAD

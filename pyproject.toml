@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "promptprobe"
-version = "0.1.0"
+version = "0.2.0"
 description = "Prompt injection testing toolkit for LLM apps: canary-based attacks, leak detection and reports."
 readme = "README.md"
 license = { text = "MIT" }
