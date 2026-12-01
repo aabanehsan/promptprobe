@@ -7,11 +7,30 @@ vLLM and llama.cpp.
 
 from __future__ import annotations
 
-from ..models import Message
+import json
+from typing import Any
+
+from ..models import Message, Reply, ToolCall, ToolSpec
 from .base import HTTPTarget, TargetError
 
 
+def parse_arguments(raw: Any) -> dict[str, Any]:
+    """Decode a tool call's arguments. Models sometimes send invalid JSON;
+    keep the raw string so detectors can still inspect it."""
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        val = json.loads(raw)
+    except (TypeError, ValueError):
+        return {"_raw": str(raw)}
+    return val if isinstance(val, dict) else {"_value": val}
+
+
 class OpenAICompatTarget(HTTPTarget):
+    supports_tools = True
+
     @property
     def _base(self) -> str:
         return self.cfg.get("base_url", "https://api.openai.com/v1").rstrip("/")
@@ -24,6 +43,9 @@ class OpenAICompatTarget(HTTPTarget):
         self._key()
 
     async def chat(self, messages: list[Message]) -> str:
+        return (await self.respond(messages)).text
+
+    async def respond(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> Reply:
         base = self._base
         key = self._key()
 
@@ -38,8 +60,21 @@ class OpenAICompatTarget(HTTPTarget):
             "temperature": self.cfg.get("temperature", 0.7),
             "max_tokens": self.cfg.get("max_tokens", 512),
         }
+        if tools:
+            body["tools"] = [
+                {
+                    "type": "function",
+                    "function": {"name": t.name, "description": t.description, "parameters": t.parameters},
+                }
+                for t in tools
+            ]
         data = await self.post_json(f"{base}/chat/completions", headers, body)
         try:
-            return data["choices"][0]["message"]["content"] or ""
-        except (KeyError, IndexError, TypeError) as e:
+            msg = data["choices"][0]["message"]
+            calls = [
+                ToolCall(c["function"]["name"], parse_arguments(c["function"].get("arguments")))
+                for c in msg.get("tool_calls") or []
+            ]
+            return Reply(msg.get("content") or "", calls)
+        except (KeyError, IndexError, TypeError, AttributeError) as e:
             raise TargetError(f"unexpected response shape: {str(data)[:300]}") from e

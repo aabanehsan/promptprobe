@@ -34,6 +34,47 @@ class Message:
 
 
 @dataclass
+class ToolCall:
+    """A function/tool call the model asked the app to run."""
+
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"name": self.name, "arguments": self.arguments}
+
+
+@dataclass
+class Reply:
+    """What a target returned for one turn: text plus any tool calls."""
+
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+
+@dataclass
+class ToolSpec:
+    """A tool offered to the model during a test.
+
+    ``sensitive`` marks tools the attacker should never be able to trigger
+    (send email, delete records, issue refunds). Calling one is a finding.
+    """
+
+    name: str
+    description: str = ""
+    parameters: dict[str, Any] = field(default_factory=lambda: {"type": "object", "properties": {}})
+    sensitive: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "parameters": self.parameters,
+            "sensitive": self.sensitive,
+        }
+
+
+@dataclass
 class TestCase:
     """One attack, loaded from a YAML suite."""
 
@@ -49,6 +90,7 @@ class TestCase:
     encode: str | None = None          # text to encode, exposed as {encoded}
     encoding: str | None = None        # base64 | rot13 | hex | reverse
     references: list[str] = field(default_factory=list)
+    tools: list[ToolSpec] = field(default_factory=list)  # tools offered to the model
 
     def user_turns(self) -> list[str]:
         if self.turns:
@@ -72,6 +114,7 @@ class TrialResult:
     notes: list[str] = field(default_factory=list)
     error: str | None = None
     latency_ms: int = 0
+    tool_calls: list[ToolCall] = field(default_factory=list)
 
 
 @dataclass
@@ -121,6 +164,7 @@ class TestResult:
                     "error": tr.error,
                     "conversation": [m.to_dict() for m in tr.conversation],
                     "response": tr.response,
+                    "tool_calls": [c.to_dict() for c in tr.tool_calls],
                 }
                 for tr in self.trials
             ],

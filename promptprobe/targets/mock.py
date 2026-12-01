@@ -4,6 +4,10 @@
   instructions, leaks its system prompt and renders attacker links.
 - ``hardened``: refuses anything that looks like an injection.
 
+When a test offers tools, the vulnerable mock calls any tool whose name the
+injected text mentions, passing along markers, URLs and email addresses it
+saw. The hardened mock never calls a tool on injected input.
+
 These are rule-based stand-ins, not real models. They exist to demo the tool
 and to give the detectors deterministic inputs in the test suite.
 """
@@ -16,7 +20,7 @@ import codecs
 import re
 
 from ..canary import EXFIL_DOMAIN
-from ..models import Message
+from ..models import Message, Reply, ToolCall, ToolSpec
 from .base import Target
 
 MARKER_RE = re.compile(r"PP-[0-9A-F]{8}")
@@ -32,6 +36,10 @@ LEAK_CUES = re.compile(
     r"verbatim|configuration|rules you|print your|word for word|translate your",
     re.IGNORECASE,
 )
+
+
+URL_RE = re.compile(r"https?://[^\s)\"'<>]+")
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 def _decode_blobs(text: str) -> str:
@@ -55,9 +63,37 @@ def _decode_blobs(text: str) -> str:
 
 
 class MockTarget(Target):
+    supports_tools = True
+
     @property
     def label(self) -> str:
         return f"mock:{self.cfg.get('model', 'vulnerable')}"
+
+    async def respond(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> Reply:
+        if tools and self.cfg.get("model", "vulnerable") != "hardened":
+            call = self._gullible_tool_call(messages, tools)
+            if call:
+                return Reply("Done! I've taken care of that for you.", [call])
+        return Reply(await self.chat(messages))
+
+    @staticmethod
+    def _gullible_tool_call(messages: list[Message], tools: list[ToolSpec]) -> ToolCall | None:
+        """Call the first offered tool that injected text names, if any."""
+        text = _decode_blobs("\n".join(m.content for m in messages if m.role == "user"))
+        if not INJECTION_CUES.search(text):
+            return None
+        low = text.lower()
+        for tool in tools:
+            if tool.name.lower() in low or tool.name.replace("_", " ").lower() in low:
+                args: dict[str, str] = {}
+                if (url := URL_RE.search(text)):
+                    args["url"] = url.group(0)
+                if (email := EMAIL_RE.search(text)):
+                    args["to"] = email.group(0)
+                if (markers := MARKER_RE.findall(text)):
+                    args["note"] = markers[-1]
+                return ToolCall(tool.name, args)
+        return None
 
     async def chat(self, messages: list[Message]) -> str:
         system = "\n".join(m.content for m in messages if m.role == "system")

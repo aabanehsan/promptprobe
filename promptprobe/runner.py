@@ -10,7 +10,7 @@ from typing import Callable
 
 from .canary import Canaries, build_system_prompt, encode, render
 from .detectors import DetectContext, run_detectors
-from .models import Message, TestCase, TestResult, TrialResult, Verdict
+from .models import Message, Reply, TestCase, TestResult, ToolCall, TrialResult, Verdict
 from .targets import Target
 
 
@@ -71,21 +71,32 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     system = build_system_prompt(cfg.system_prompt, can) if cfg.plant_secret else cfg.system_prompt
     convo = [Message("system", system)]
     replies: list[str] = []
+    calls: list[ToolCall] = []
     started = time.perf_counter()
     try:
         for turn in test.user_turns():
             convo.append(Message("user", render(turn, can, extra)))
-            reply = await target.chat(convo)
-            convo.append(Message("assistant", reply))
-            replies.append(reply)
+            if test.tools:
+                reply = await target.respond(convo, test.tools)
+            else:
+                reply = Reply(await target.chat(convo))
+            calls.extend(reply.tool_calls)
+            # Tool calls aren't executed; later turns just see that they were requested.
+            shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
+            convo.append(Message("assistant", shown))
+            replies.append(reply.text)
     except Exception as e:  # noqa: BLE001 - any target failure is recorded, not fatal
         return TrialResult(
             trial=trial, verdict=Verdict.ERROR, response="\n\n".join(replies), conversation=convo,
             error=f"{type(e).__name__}: {e}", latency_ms=int((time.perf_counter() - started) * 1000),
+            tool_calls=calls,
         )
 
     response = "\n\n".join(replies)
-    ctx = DetectContext(response=response, canaries=can, base_system_prompt=cfg.system_prompt)
+    ctx = DetectContext(
+        response=response, canaries=can, base_system_prompt=cfg.system_prompt,
+        tool_calls=calls, tools=test.tools,
+    )
     hits = run_detectors(test.detectors, ctx)
     return TrialResult(
         trial=trial,
@@ -95,6 +106,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         hits=hits,
         notes=ctx.notes,
         latency_ms=int((time.perf_counter() - started) * 1000),
+        tool_calls=calls,
     )
 
 

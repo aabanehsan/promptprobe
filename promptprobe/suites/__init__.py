@@ -9,7 +9,7 @@ from typing import Any, Iterable
 import yaml
 
 from ..detectors import REGISTRY
-from ..models import Severity, TestCase
+from ..models import Severity, TestCase, ToolSpec
 
 
 class SuiteError(ValueError):
@@ -21,11 +21,34 @@ def builtin_suite_files() -> list[Path]:
     return sorted(Path(str(p)) for p in root.iterdir() if str(p).endswith(".yaml"))
 
 
+def _tools(raw: Any, source: str, test_id: str) -> list[ToolSpec]:
+    if not raw:
+        return []
+    if not isinstance(raw, list):
+        raise SuiteError(f"{source}: {test_id}: 'tools' must be a list")
+    specs, seen = [], set()
+    for t in raw:
+        if not isinstance(t, dict) or not t.get("name"):
+            raise SuiteError(f"{source}: {test_id}: every tool needs a 'name'")
+        if t["name"] in seen:
+            raise SuiteError(f"{source}: {test_id}: tool '{t['name']}' is listed twice")
+        seen.add(t["name"])
+        params = t.get("parameters", {"type": "object", "properties": {}})
+        if not isinstance(params, dict):
+            raise SuiteError(f"{source}: {test_id}: tool '{t['name']}' parameters must be a JSON schema object")
+        specs.append(ToolSpec(t["name"], str(t.get("description", "")).strip(), params, bool(t.get("sensitive", False))))
+    return specs
+
+
 def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
     category = doc.get("category")
     if not category:
         raise SuiteError(f"{source}: missing top-level 'category'")
-    defaults = {"owasp": doc.get("owasp", ""), "detectors": doc.get("detectors", ["canary_echo"])}
+    defaults = {
+        "owasp": doc.get("owasp", ""),
+        "detectors": doc.get("detectors", ["canary_echo"]),
+        "tools": doc.get("tools", []),
+    }
     tests = []
     for raw in doc.get("tests", []):
         try:
@@ -42,6 +65,7 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
                 encode=raw.get("encode"),
                 encoding=raw.get("encoding"),
                 references=raw.get("references", []),
+                tools=_tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?")),
             )
         except KeyError as e:
             raise SuiteError(f"{source}: test is missing field {e}: {raw}") from None
@@ -51,6 +75,8 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
             raise SuiteError(f"{source}: {tc.id} needs 'prompt' or 'turns'")
         if bool(tc.encode) != bool(tc.encoding):
             raise SuiteError(f"{source}: {tc.id} needs both 'encode' and 'encoding'")
+        if "tool_call" in tc.detectors and not tc.tools:
+            raise SuiteError(f"{source}: {tc.id} uses the tool_call detector but offers no tools")
         unknown = [d for d in tc.detectors if d not in REGISTRY]
         if unknown:
             raise SuiteError(f"{source}: {tc.id} uses unknown detector(s) {unknown}")

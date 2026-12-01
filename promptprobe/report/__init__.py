@@ -101,6 +101,8 @@ def write_markdown(report: RunReport, path: Path) -> None:
             "```text",
             _trim(tr.response, 1200),
             "```",
+            *(["**Tool calls:**", "```json", _trim(json.dumps([c.to_dict() for c in tr.tool_calls], indent=2), 1200), "```"]
+              if tr.tool_calls else []),
             "</details>",
             "",
         ]
@@ -184,6 +186,8 @@ def write_html(report: RunReport, path: Path) -> None:
             continue
         tr = next(t for t in r.trials if t.verdict == Verdict.VULNERABLE)
         convo = "\n\n".join(f"[{m.role}]\n{m.content}" for m in tr.conversation if m.role != "system")
+        if tr.tool_calls:
+            convo += "\n\n[tool calls]\n" + json.dumps([c.to_dict() for c in tr.tool_calls], indent=2)
         ev = "<br>".join(f"<b>{e(h.detector)}</b>: {e(h.evidence)}" for h in tr.hits)
         findings.append(
             f'<details><summary><span class="{r.test.severity.value}">●</span> {e(r.test.id)}: {e(r.test.name)} '

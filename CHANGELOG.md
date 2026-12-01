@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added
+- Tool-call support: tests can offer the model `tools` (inline or suite-wide), and the OpenAI-compatible, Ollama, Anthropic and mock targets send them as function definitions and return the tool calls the model makes
+- `tool_call` detector (OWASP LLM06): flags calls to tools marked `sensitive` and tool arguments that carry the marker, the planted secret or the attacker domain; calls to tools that were never offered are noted for review
+- Tool calls are saved per trial in JSON reports and shown under findings in Markdown and HTML reports
+- The vulnerable mock calls tools named in injected text, so agent tests can run offline
+
+### Changed
+- `Target.respond()` returns text plus tool calls; `chat()` still returns text. Tool tests against targets without tool support are recorded as errors
 
 ## [0.2.0] - 2026-11-30
 ### Added

@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from ..models import Message
+from ..models import Message, Reply, ToolSpec
 
 
 class TargetError(RuntimeError):
@@ -48,6 +48,11 @@ def parse_retry_after(value: str | None, now: float | None = None) -> float | No
 
 
 class Target(ABC):
+    #: True if the target can pass tool definitions to the model and report
+    #: back the tool calls it makes. Tests that offer tools are recorded as
+    #: errors against targets without this.
+    supports_tools = False
+
     def __init__(self, cfg: dict[str, Any]):
         self.cfg = cfg
         self.timeout = float(cfg.get("timeout", 60))
@@ -62,6 +67,16 @@ class Target(ABC):
 
     @abstractmethod
     async def chat(self, messages: list[Message]) -> str: ...
+
+    async def respond(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> Reply:
+        """Return the model's reply including tool calls.
+
+        The default wraps ``chat`` for targets that only produce text. Targets
+        that support tool calling override this and set ``supports_tools``.
+        """
+        if tools and not self.supports_tools:
+            raise TargetError(f"target '{self.label}' does not support tool calling")
+        return Reply(await self.chat(messages))
 
     async def aclose(self) -> None:  # pragma: no cover - overridden where needed
         pass
