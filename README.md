@@ -138,7 +138,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: probe
-    uses: aabanehsan/promptprobe@v0.2.0   # or pin to a commit SHA
+    uses: aabanehsan/promptprobe@main   # pin to a release tag or commit SHA for real use
     with:
       config: promptprobe.yaml
       system-prompt-file: prompts/system.txt
