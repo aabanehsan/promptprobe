@@ -27,7 +27,7 @@ from .diff import DiffError, diff_reports, load_report, render_json, render_mark
 from .models import Severity, TestResult, Verdict
 from .report import WRITERS
 from .runner import RunConfig, run_tests
-from .suites import SuiteError, filter_tests, load_suites
+from .suites import SuiteError, filter_tests, load_suites, split_tool_tests
 from .targets import TargetError, make_target
 
 USE_COLOR = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
@@ -71,6 +71,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     except (SuiteError, TargetError, FileNotFoundError) as e:
         print(c(f"error: {e}", "31"), file=sys.stderr)
         return 2
+    tests, skipped = split_tool_tests(tests, target)
+    if skipped:
+        print(c(f"skipping {len(skipped)} tool test(s): target '{target.label}' has no tool calling "
+                f"({', '.join(t.id for t in skipped[:5])}{', …' if len(skipped) > 5 else ''})", "33"),
+              file=sys.stderr)
     if not tests:
         print("no tests matched your filters", file=sys.stderr)
         return 2

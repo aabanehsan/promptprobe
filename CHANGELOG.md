@@ -8,9 +8,10 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - `tool_call` detector (OWASP LLM06): flags calls to tools marked `sensitive` and tool arguments that carry the marker, the planted secret or the attacker domain; calls to tools that were never offered are noted for review
 - Tool calls are saved per trial in JSON reports and shown under findings in Markdown and HTML reports
 - The vulnerable mock calls tools named in injected text, so agent tests can run offline
+- Built-in `tool_abuse` suite (8 tests, OWASP LLM06): injected tickets, reviews, RAG docs, API responses, base64 notes and multi-turn setups that try to trigger `send_email`, `issue_refund`, `update_shipping_address` and `delete_account`, plus exfiltration through a harmless `fetch_url`
 
 ### Changed
-- `Target.respond()` returns text plus tool calls; `chat()` still returns text. Tool tests against targets without tool support are recorded as errors
+- `Target.respond()` returns text plus tool calls; `chat()` still returns text. Tests that offer tools are skipped, with a note listing them, when the target has no tool calling (for example `http`), instead of being recorded as errors
 
 ## [0.2.0] - 2026-11-30
 ### Added

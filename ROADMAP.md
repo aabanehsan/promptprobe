@@ -10,7 +10,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Tests for the HTTP target's `response_path` and header env-var expansion
 
 ## v0.3: More attack surface
-- [ ] `tool_abuse` suite: injections that try to trigger unauthorized tool/function calls (OWASP LLM06 Excessive Agency)
+- [x] `tool_abuse` suite: injections that try to trigger unauthorized tool/function calls (OWASP LLM06 Excessive Agency)
 - [x] Tool-call detector for OpenAI/Anthropic responses that contain `tool_calls` / `tool_use`
 - [ ] Gemini target
 - [ ] Unicode tag-character and homoglyph obfuscation tests

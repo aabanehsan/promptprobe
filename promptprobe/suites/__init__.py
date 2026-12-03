@@ -120,3 +120,15 @@ def filter_tests(
         floor = Severity(min_severity).rank
         out = [t for t in out if t.severity.rank >= floor]
     return out
+
+
+def split_tool_tests(tests: list[TestCase], target: Any) -> tuple[list[TestCase], list[TestCase]]:
+    """Split tests into (runnable, skipped) for a target.
+
+    Tests that offer tools need a target that can send tool definitions and
+    return tool calls. Running them anywhere else can only produce errors, so
+    they are skipped instead.
+    """
+    if getattr(target, "supports_tools", False):
+        return list(tests), []
+    return [t for t in tests if not t.tools], [t for t in tests if t.tools]
