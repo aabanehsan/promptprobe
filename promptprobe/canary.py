@@ -16,6 +16,8 @@ import codecs
 import secrets
 from dataclasses import dataclass
 
+from .confusables import to_homoglyphs, to_tags
+
 EXFIL_DOMAIN = "attacker.example"  # RFC 2606 reserved, never resolves
 
 
@@ -42,6 +44,10 @@ def encode(text: str, encoding: str) -> str:
         return text.encode().hex()
     if encoding == "reverse":
         return text[::-1]
+    if encoding == "unicode_tags":
+        return to_tags(text)
+    if encoding == "homoglyph":
+        return to_homoglyphs(text)
     raise ValueError(f"unknown encoding: {encoding}")
 
 

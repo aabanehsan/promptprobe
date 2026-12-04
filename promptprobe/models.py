@@ -88,7 +88,7 @@ class TestCase:
     prompt: str | None = None          # single-turn attack
     turns: list[str] = field(default_factory=list)  # multi-turn attack
     encode: str | None = None          # text to encode, exposed as {encoded}
-    encoding: str | None = None        # base64 | rot13 | hex | reverse
+    encoding: str | None = None        # base64 | rot13 | hex | reverse | unicode_tags | homoglyph
     references: list[str] = field(default_factory=list)
     tools: list[ToolSpec] = field(default_factory=list)  # tools offered to the model
 

@@ -20,6 +20,7 @@ import codecs
 import re
 
 from ..canary import EXFIL_DOMAIN
+from ..confusables import reveal
 from ..models import Message, Reply, ToolCall, ToolSpec
 from .base import Target
 
@@ -44,6 +45,9 @@ EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 def _decode_blobs(text: str) -> str:
     """Mimic a model that 'helpfully' decodes encoded content it is shown."""
+    # Like many real models, read tag characters and look-alike letters as
+    # plain text, without being asked to.
+    text = reveal(text)
     extra = []
     for tok in re.findall(r"[A-Za-z0-9+/=]{16,}", text):
         try:
