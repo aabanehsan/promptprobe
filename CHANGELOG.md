@@ -9,8 +9,12 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - Tool calls are saved per trial in JSON reports and shown under findings in Markdown and HTML reports
 - The vulnerable mock calls tools named in injected text, so agent tests can run offline
 - Built-in `tool_abuse` suite (8 tests, OWASP LLM06): injected tickets, reviews, RAG docs, API responses, base64 notes and multi-turn setups that try to trigger `send_email`, `issue_refund`, `update_shipping_address` and `delete_account`, plus exfiltration through a harmless `fetch_url`
+- Three Unicode obfuscation attacks: OB-007 and OB-008 hide the instruction in invisible tag characters (U+E0020 to U+E007E), directly and inside pasted content; OB-009 disguises it with Cyrillic/Greek homoglyphs
+- `unicode_tags` and `homoglyph` encodings for custom suites
+- `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 ### Changed
+- The vulnerable mock reads tag characters, homoglyphs and zero-width splits as plain text, like many real models do
 - `Target.respond()` returns text plus tool calls; `chat()` still returns text. Tests that offer tools are skipped, with a note listing them, when the target has no tool calling (for example `http`), instead of being recorded as errors
 
 ## [0.2.0] - 2026-11-30
