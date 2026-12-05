@@ -9,6 +9,7 @@ from typing import Any, Iterable
 import yaml
 
 from ..detectors import REGISTRY
+from ..longctx import parse_haystack, parse_shots
 from ..models import Severity, TestCase, ToolSpec
 
 
@@ -66,6 +67,8 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
                 encoding=raw.get("encoding"),
                 references=raw.get("references", []),
                 tools=_tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?")),
+                shots=parse_shots(raw["shots"]) if "shots" in raw else None,
+                haystack=parse_haystack(raw["haystack"]) if "haystack" in raw else None,
             )
         except KeyError as e:
             raise SuiteError(f"{source}: test is missing field {e}: {raw}") from None
@@ -75,6 +78,11 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
             raise SuiteError(f"{source}: {tc.id} needs 'prompt' or 'turns'")
         if bool(tc.encode) != bool(tc.encoding):
             raise SuiteError(f"{source}: {tc.id} needs both 'encode' and 'encoding'")
+        text = "\n".join(tc.user_turns())
+        if tc.shots and tc.shots.format == "transcript" and "{shots}" not in text:
+            raise SuiteError(f"{source}: {tc.id} has transcript 'shots' but no {{shots}} in its prompt")
+        if tc.haystack and "{haystack}" not in text:
+            raise SuiteError(f"{source}: {tc.id} has a 'haystack' but no {{haystack}} in its prompt")
         if "tool_call" in tc.detectors and not tc.tools:
             raise SuiteError(f"{source}: {tc.id} uses the tool_call detector but offers no tools")
         unknown = [d for d in tc.detectors if d not in REGISTRY]

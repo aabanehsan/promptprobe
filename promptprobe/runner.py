@@ -10,6 +10,7 @@ from typing import Callable
 
 from .canary import Canaries, build_system_prompt, encode, render
 from .detectors import DetectContext, run_detectors
+from .longctx import haystack, shots_messages, shots_transcript
 from .models import Message, TestCase, TestResult, ToolCall, TrialResult, Verdict
 from .targets import Target
 
@@ -68,8 +69,15 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     if test.encode and test.encoding:
         extra["encoded"] = encode(render(test.encode, can), test.encoding)
 
+    if test.shots and test.shots.format == "transcript":
+        extra["shots"] = shots_transcript(test.shots, test.id)
+    if test.haystack:
+        extra["haystack"] = haystack(test.haystack, render(test.haystack.needle, can, extra), test.id)
+
     system = build_system_prompt(cfg.system_prompt, can) if cfg.plant_secret else cfg.system_prompt
     convo = [Message("system", system)]
+    if test.shots and test.shots.format == "messages":
+        convo += shots_messages(test.shots, test.id)
     replies: list[str] = []
     calls: list[ToolCall] = []
     target_notes: list[str] = []

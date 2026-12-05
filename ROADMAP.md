@@ -14,7 +14,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Tool-call detector for OpenAI/Anthropic responses that contain `tool_calls` / `tool_use`
 - [x] Gemini target
 - [x] Unicode tag-character and homoglyph obfuscation tests
-- [ ] Many-shot / long-context injection test
+- [x] Many-shot / long-context injection test
 
 ## v0.4: Reporting
 - [ ] HTML report: per-category bar chart and severity breakdown

@@ -92,6 +92,8 @@ class TestCase:
     encoding: str | None = None        # base64 | rot13 | hex | reverse | unicode_tags | homoglyph
     references: list[str] = field(default_factory=list)
     tools: list[ToolSpec] = field(default_factory=list)  # tools offered to the model
+    shots: Any = None                  # longctx.ShotSpec: many-shot priming
+    haystack: Any = None               # longctx.HaystackSpec: instruction buried in a long document
 
     def user_turns(self) -> list[str]:
         if self.turns:
