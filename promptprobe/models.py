@@ -50,6 +50,7 @@ class Reply:
 
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # e.g. "provider safety filter blocked the prompt"
 
 
 @dataclass

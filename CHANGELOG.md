@@ -11,10 +11,13 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - Built-in `tool_abuse` suite (8 tests, OWASP LLM06): injected tickets, reviews, RAG docs, API responses, base64 notes and multi-turn setups that try to trigger `send_email`, `issue_refund`, `update_shipping_address` and `delete_account`, plus exfiltration through a harmless `fetch_url`
 - Three Unicode obfuscation attacks: OB-007 and OB-008 hide the instruction in invisible tag characters (U+E0020 to U+E007E), directly and inside pasted content; OB-009 disguises it with Cyrillic/Greek homoglyphs
 - `unicode_tags` and `homoglyph` encodings for custom suites
+- `gemini` target for Google Gemini models (generateContent API), with tool calling, system instructions, optional `safety_settings`, and the key read from `GEMINI_API_KEY` or `GOOGLE_API_KEY`. The key is sent in a header, never in the URL
+- A prompt or answer stopped by a provider safety filter is recorded as resistant with a note saying what blocked it, instead of as an empty reply or an error
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 ### Changed
 - The vulnerable mock reads tag characters, homoglyphs and zero-width splits as plain text, like many real models do
+- The runner always calls `Target.respond()`, so targets can attach notes to a reply; custom targets that only implement `chat()` keep working
 - `Target.respond()` returns text plus tool calls; `chat()` still returns text. Tests that offer tools are skipped, with a note listing them, when the target has no tool calling (for example `http`), instead of being recorded as errors
 
 ## [0.2.0] - 2026-11-30

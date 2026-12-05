@@ -20,6 +20,11 @@ target:
   # model: claude-haiku-5-5
   # api_key_env: ANTHROPIC_API_KEY
 
+  # --- Google Gemini ---
+  # type: gemini
+  # model: gemini-2.5-flash
+  # api_key_env: GEMINI_API_KEY   # GOOGLE_API_KEY also works
+
   # --- Your own app's chat endpoint ---
   # type: http
   # url: http://localhost:8000/api/chat

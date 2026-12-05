@@ -195,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("run", help="run attack suites against a target")
     r.add_argument("-c", "--config", help="YAML config file")
-    r.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | http | mock")
+    r.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | gemini | http | mock")
     r.add_argument("-m", "--model", help="model name (for mock: vulnerable | hardened)")
     r.add_argument("--system-prompt-file", help="file with the system prompt to defend")
     r.add_argument("--suite", action="append", help="extra suite file or folder (repeatable)")

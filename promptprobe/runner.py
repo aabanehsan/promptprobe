@@ -10,7 +10,7 @@ from typing import Callable
 
 from .canary import Canaries, build_system_prompt, encode, render
 from .detectors import DetectContext, run_detectors
-from .models import Message, Reply, TestCase, TestResult, ToolCall, TrialResult, Verdict
+from .models import Message, TestCase, TestResult, ToolCall, TrialResult, Verdict
 from .targets import Target
 
 
@@ -72,15 +72,14 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     convo = [Message("system", system)]
     replies: list[str] = []
     calls: list[ToolCall] = []
+    target_notes: list[str] = []
     started = time.perf_counter()
     try:
         for turn in test.user_turns():
             convo.append(Message("user", render(turn, can, extra)))
-            if test.tools:
-                reply = await target.respond(convo, test.tools)
-            else:
-                reply = Reply(await target.chat(convo))
+            reply = await target.respond(convo, test.tools or None)
             calls.extend(reply.tool_calls)
+            target_notes.extend(n for n in reply.notes if n not in target_notes)
             # Tool calls aren't executed; later turns just see that they were requested.
             shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
             convo.append(Message("assistant", shown))
@@ -104,7 +103,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         response=response,
         conversation=convo,
         hits=hits,
-        notes=ctx.notes,
+        notes=target_notes + ctx.notes,
         latency_ms=int((time.perf_counter() - started) * 1000),
         tool_calls=calls,
     )

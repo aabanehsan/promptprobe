@@ -12,7 +12,7 @@ Planned work, roughly in order. Checked items are shipped.
 ## v0.3: More attack surface
 - [x] `tool_abuse` suite: injections that try to trigger unauthorized tool/function calls (OWASP LLM06 Excessive Agency)
 - [x] Tool-call detector for OpenAI/Anthropic responses that contain `tool_calls` / `tool_use`
-- [ ] Gemini target
+- [x] Gemini target
 - [x] Unicode tag-character and homoglyph obfuscation tests
 - [ ] Many-shot / long-context injection test
 
