@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from .. import __version__
 from ..models import Severity, TestResult, Verdict
+from ..remediation import remediation_for
 from ..runner import RunReport
 
 SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -59,8 +60,15 @@ def _rule(r: TestResult) -> dict:
         "defaultConfiguration": {"level": level},
         "properties": {"tags": tags, "security-severity": sec, "precision": "medium"},
     }
+    rem = remediation_for(t)
+    text = "How to fix:\n" + rem.as_text()
+    md = "**How to fix**\n\n" + rem.as_markdown()
     if t.references:
-        rule["help"] = {"text": "References:\n" + "\n".join(f"- {u}" for u in t.references)}
+        text += "\n\nReferences:\n" + "\n".join(f"- {u}" for u in t.references)
+        md += "\n\n**References**\n\n" + "\n".join(f"- {u}" for u in t.references)
+    rule["help"] = {"text": text, "markdown": md}
+    if not t.references and rem.owasp:
+        rule["helpUri"] = rem.owasp[0].url
     return rule
 
 

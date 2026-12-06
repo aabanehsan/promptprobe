@@ -94,6 +94,7 @@ class TestCase:
     tools: list[ToolSpec] = field(default_factory=list)  # tools offered to the model
     shots: Any = None                  # longctx.ShotSpec: many-shot priming
     haystack: Any = None               # longctx.HaystackSpec: instruction buried in a long document
+    remediation: list[str] = field(default_factory=list)  # extra fix steps shown with findings
 
     def user_turns(self) -> list[str]:
         if self.turns:
@@ -147,7 +148,10 @@ class TestResult:
         return Verdict.RESISTANT
 
     def to_dict(self) -> dict[str, Any]:
+        from .remediation import remediation_for
+
         t = self.test
+        hit_trial = next((tr for tr in self.trials if tr.verdict == Verdict.VULNERABLE), None)
         return {
             "id": t.id,
             "name": t.name,
@@ -157,6 +161,7 @@ class TestResult:
             "description": t.description,
             "verdict": self.verdict.value,
             "attack_success_rate": round(self.attack_success_rate, 3),
+            "remediation": remediation_for(t, hit_trial.hits if hit_trial else None).to_dict(),
             "trials": [
                 {
                     "trial": tr.trial,

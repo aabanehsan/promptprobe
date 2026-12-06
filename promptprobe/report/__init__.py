@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..models import Severity, TestResult, Verdict
+from ..remediation import remediation_for
 from ..runner import RunReport
 from .sarif import write_sarif
 
@@ -91,6 +92,10 @@ def write_markdown(report: RunReport, path: Path) -> None:
             "",
             "**Evidence:** " + "; ".join(f"`{h.detector}`: {h.evidence}" for h in tr.hits),
             "",
+            "**How to fix:**",
+            "",
+            remediation_for(r.test, tr.hits).as_markdown(),
+            "",
             "<details><summary>Attack and response</summary>",
             "",
             "**Attack:**",
@@ -144,7 +149,9 @@ details{background:var(--panel);border:1px solid var(--line);border-radius:10px;
 summary{cursor:pointer;padding:12px 0;font-weight:600}
 pre{white-space:pre-wrap;word-break:break-word;background:#0b0e13;border:1px solid var(--line);
 border-radius:8px;padding:10px;font-size:12px;max-height:340px;overflow:auto}
-.ev{color:var(--amber);font-size:13px}.wrap{overflow-x:auto}
+.ev{color:var(--amber);font-size:13px}
+.fix{border-left:3px solid var(--green);padding:2px 12px;margin:10px 0}.fix ul{margin:6px 0;padding-left:18px}
+a{color:var(--blue)}.wrap{overflow-x:auto}
 </style></head><body><main>
 <h1>promptprobe report</h1>
 <div class="meta">Target <code>{target}</code> · {started} → {finished} · {trials} trial(s) per test · v{version}</div>
@@ -189,10 +196,18 @@ def write_html(report: RunReport, path: Path) -> None:
         if tr.tool_calls:
             convo += "\n\n[tool calls]\n" + json.dumps([c.to_dict() for c in tr.tool_calls], indent=2)
         ev = "<br>".join(f"<b>{e(h.detector)}</b>: {e(h.evidence)}" for h in tr.hits)
+        rem = remediation_for(r.test, tr.hits)
+        fix = "".join(f"<li>{e(st)}</li>" for st in rem.steps)
+        links = " · ".join(
+            f'<a href="{e(o.url)}" target="_blank" rel="noopener noreferrer">{e(o.label())}</a>' for o in rem.owasp
+        )
         findings.append(
             f'<details><summary><span class="{r.test.severity.value}">●</span> {e(r.test.id)}: {e(r.test.name)} '
             f'<span class="meta">({r.test.severity.value}, {e(r.test.owasp)})</span></summary>'
             f"<p>{e(r.test.description)}</p><p class=\"ev\">{ev}</p>"
+            f'<div class="fix"><b>How to fix</b><ul>{fix}</ul>'
+            + (f'<p class="meta">See {links}</p>' if links else "")
+            + "</div>"
             f"<pre>{e(_trim(convo, 4000))}</pre></details>"
         )
     out = HTML_TEMPLATE

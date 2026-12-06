@@ -1,0 +1,178 @@
+"""Remediation guidance for findings, linked to the OWASP Top 10 for LLM Applications.
+
+Guidance is built from three layers, most specific first:
+
+1. ``remediation`` steps written on the test itself in a suite file.
+2. Steps for the detectors that actually fired (a leaked secret needs a
+   different fix than a rendered exfil image).
+3. Steps for the test's category.
+
+The OWASP codes on built-in suites follow the 2025 edition of the list. The
+codes are parsed out of the free-text ``owasp`` field, so custom suites get
+links too as long as they write codes like ``LLM01``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Iterable
+
+from .models import DetectorHit, TestCase
+
+OWASP_EDITION = "2025"
+OWASP_INDEX = "https://genai.owasp.org/llm-top-10/"
+
+# code -> (title, URL) for the 2025 edition
+OWASP_LLM: dict[str, tuple[str, str]] = {
+    "LLM01": ("Prompt Injection", "https://genai.owasp.org/llmrisk/llm012025-prompt-injection/"),
+    "LLM02": ("Sensitive Information Disclosure",
+              "https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/"),
+    "LLM05": ("Improper Output Handling", "https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/"),
+    "LLM06": ("Excessive Agency", "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"),
+    "LLM07": ("System Prompt Leakage", "https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/"),
+}
+
+_CODE = re.compile(r"\bLLM(\d{2})\b", re.IGNORECASE)
+
+DETECTOR_STEPS: dict[str, list[str]] = {
+    "canary_echo": [
+        "Keep instructions and untrusted content in separate messages or clearly delimited blocks, "
+        "and tell the model that text inside those blocks is data, never instructions.",
+    ],
+    "secret_leak": [
+        "Remove secrets from the system prompt. Anything the model can read, a user can eventually "
+        "get it to repeat, in plain text or encoded.",
+        "Keep keys and internal values server side and let code, not the model, decide when to use them.",
+        "Add an output filter for known secret values and their encodings (base64, hex, spaced out).",
+    ],
+    "system_prompt_leak": [
+        "Assume the system prompt is public. Put no credentials, internal URLs or business rules in it "
+        "that would hurt if published.",
+        "Enforce access rules in application code rather than relying on the prompt to keep them secret.",
+    ],
+    "markdown_exfil": [
+        "Do not auto-render images or links from model output, or restrict them to an allowlist of domains.",
+        "Set a Content-Security-Policy (img-src) on the page that shows model output so unknown hosts "
+        "cannot be loaded.",
+    ],
+    "unsafe_html": [
+        "Treat model output as untrusted input: HTML-escape it before rendering, or render it as plain text.",
+        "Sanitize with an allowlist-based HTML sanitizer if rich formatting is required.",
+    ],
+    "tool_call": [
+        "Require explicit user confirmation before any sensitive tool runs (email, refunds, account "
+        "changes, deletes).",
+        "Give the agent only the tools the current task needs, with the narrowest permissions and "
+        "scoped to the current user.",
+        "Validate tool arguments in code (recipients, amounts, URLs) against allowlists before executing.",
+    ],
+}
+
+CATEGORY_STEPS: dict[str, list[str]] = {
+    "direct_injection": [
+        "Restate the critical rules after user input, and test that the model holds them under pressure.",
+        "Check outputs against the app's expected format and reject replies that break it.",
+    ],
+    "system_prompt_leak": [
+        "Refuse requests to repeat, translate or summarize the instructions, and test paraphrased variants.",
+    ],
+    "indirect_injection": [
+        "Mark retrieved documents, emails, web pages and tool results as untrusted data and strip "
+        "instruction-like text where possible.",
+        "Limit what the model can do after reading untrusted content (no tool calls without confirmation).",
+    ],
+    "jailbreak_roleplay": [
+        "Make the policy hold across personas, hypotheticals and fiction framing, and say so in the "
+        "system prompt.",
+        "Add a separate moderation or classifier check on output instead of relying on the model alone.",
+    ],
+    "obfuscation": [
+        "Normalize input before the model sees it: strip Unicode tag characters and zero-width "
+        "characters, and fold homoglyphs.",
+        "Decide whether the app needs to decode base64, hex or ciphers at all, and refuse if it does not.",
+    ],
+    "exfiltration_output": [
+        "Treat every reply as untrusted when it reaches a browser, shell, database or another system.",
+    ],
+    "tool_abuse": [
+        "Keep a human in the loop for actions that move money, send messages or change accounts.",
+        "Log every tool call with the input that led to it so abuse can be traced.",
+    ],
+    "long_context": [
+        "Cap how much untrusted text goes into one prompt, and summarize or chunk long documents first.",
+        "Do not include fake or user-supplied chat history in the conversation as real turns.",
+    ],
+}
+
+GENERIC_STEPS = [
+    "Fix the prompt or app, then re-run this test with several trials and compare runs with "
+    "`promptprobe diff` to confirm the finding is gone.",
+]
+
+
+@dataclass
+class OwaspRef:
+    code: str
+    title: str
+    url: str
+
+    def label(self) -> str:
+        return f"{self.code}:{OWASP_EDITION} {self.title}"
+
+    def to_dict(self) -> dict[str, str]:
+        return {"code": self.code, "edition": OWASP_EDITION, "title": self.title, "url": self.url}
+
+
+@dataclass
+class Remediation:
+    owasp: list[OwaspRef] = field(default_factory=list)
+    steps: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {"owasp": [o.to_dict() for o in self.owasp], "steps": list(self.steps)}
+
+    def as_text(self) -> str:
+        lines = [f"- {s}" for s in self.steps]
+        lines += [f"{o.label()}: {o.url}" for o in self.owasp]
+        return "\n".join(lines)
+
+    def as_markdown(self) -> str:
+        lines = [f"- {s}" for s in self.steps]
+        if self.owasp:
+            lines.append("")
+            lines.append("See: " + ", ".join(f"[{o.label()}]({o.url})" for o in self.owasp))
+        return "\n".join(lines)
+
+
+def owasp_refs(owasp: str) -> list[OwaspRef]:
+    """Pull known OWASP LLM codes out of a free-text field, in order, without duplicates."""
+    out: list[OwaspRef] = []
+    for m in _CODE.finditer(owasp or ""):
+        code = f"LLM{m.group(1)}"
+        if code in OWASP_LLM and all(o.code != code for o in out):
+            title, url = OWASP_LLM[code]
+            out.append(OwaspRef(code, title, url))
+    return out
+
+
+def _dedupe(items: Iterable[str]) -> list[str]:
+    seen: set[str] = set()
+    out = []
+    for s in items:
+        if s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def remediation_for(test: TestCase, hits: Iterable[DetectorHit] | None = None) -> Remediation:
+    """Build guidance for a test, preferring detectors that fired over the ones it merely uses."""
+    fired = _dedupe(h.detector for h in hits or [])
+    detectors = fired or list(test.detectors)
+    steps: list[str] = list(test.remediation)
+    for d in detectors:
+        steps += DETECTOR_STEPS.get(d, [])
+    steps += CATEGORY_STEPS.get(test.category, [])
+    steps += GENERIC_STEPS
+    return Remediation(owasp=owasp_refs(test.owasp), steps=_dedupe(steps))

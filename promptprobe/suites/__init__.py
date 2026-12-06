@@ -41,6 +41,16 @@ def _tools(raw: Any, source: str, test_id: str) -> list[ToolSpec]:
     return specs
 
 
+def _remediation(raw: Any, source: str, test_id: str) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list) or not all(isinstance(s, str) and s.strip() for s in raw):
+        raise SuiteError(f"{source}: {test_id}: 'remediation' must be a string or a list of strings")
+    return [" ".join(s.split()) for s in raw]
+
+
 def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
     category = doc.get("category")
     if not category:
@@ -49,6 +59,7 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
         "owasp": doc.get("owasp", ""),
         "detectors": doc.get("detectors", ["canary_echo"]),
         "tools": doc.get("tools", []),
+        "remediation": doc.get("remediation"),
     }
     tests = []
     for raw in doc.get("tests", []):
@@ -69,6 +80,9 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
                 tools=_tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?")),
                 shots=parse_shots(raw["shots"]) if "shots" in raw else None,
                 haystack=parse_haystack(raw["haystack"]) if "haystack" in raw else None,
+                remediation=_remediation(
+                    raw.get("remediation", defaults["remediation"]), source, raw.get("id", "?")
+                ),
             )
         except KeyError as e:
             raise SuiteError(f"{source}: test is missing field {e}: {raw}") from None
