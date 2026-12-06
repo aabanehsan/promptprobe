@@ -15,6 +15,8 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - A prompt or answer stopped by a provider safety filter is recorded as resistant with a note saying what blocked it, instead of as an empty reply or an error
 - Built-in `long_context` suite (7 tests, LC-001 to LC-007): many-shot priming with 32 and 128 fake turns, many-shot as fake chat history, many-shot secret disclosure, and instructions or markdown exfil buried at different depths in 3,000 to 8,000 word documents
 - `shots` and `haystack` test fields for custom suites, which fill `{shots}` and `{haystack}` with deterministic generated text (or add fake prior turns with `format: messages`)
+- Fix guidance for every finding: a "How to fix" list built from the detectors that fired and the test's category, with links to the OWASP Top 10 for LLM Applications (2025 edition). Shown in Markdown and HTML findings, saved as `remediation` on each JSON result, and included in SARIF rule help for code scanning
+- Optional `remediation` field (string or list, per suite or per test) for custom suites; those steps are listed first
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 ### Changed

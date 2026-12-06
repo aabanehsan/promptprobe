@@ -18,7 +18,8 @@ Planned work, roughly in order. Checked items are shipped.
 
 ## v0.4: Reporting
 - [ ] HTML report: per-category bar chart and severity breakdown
-- [ ] Remediation guidance per finding, linked to OWASP LLM Top 10
+- [x] Remediation guidance per finding, linked to OWASP LLM Top 10
+- [ ] Map findings to the 2026 edition of the OWASP LLM Top 10 (and the Agentic Top 10 for `tool_abuse`) alongside the 2025 codes
 - [ ] `--baseline` flag: only fail CI on findings that are new since the baseline
 - [ ] Docs page with a walkthrough against a local Ollama model
 
