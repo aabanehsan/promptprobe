@@ -140,6 +140,7 @@ promptprobe run -c cfg.yaml --min-severity high              # skip low/medium
 promptprobe run -c cfg.yaml -n 5                             # 5 attempts per attack
 promptprobe run -c cfg.yaml --system-prompt-file prompt.txt  # defend your real prompt
 promptprobe run -c cfg.yaml --fail-on high                   # exit 1 on high/critical findings
+promptprobe run -c cfg.yaml --fail-on high --baseline last.json  # only new findings fail
 promptprobe diff old.json new.json --fail-on-regression high # compare two runs
 ```
 
@@ -203,6 +204,19 @@ API keys go in `env:` on the action step and are read by the target config as us
   env:
     OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
+
+### Adopting promptprobe on an app that already has findings
+
+If your first run turns up findings you can't fix today, `--fail-on` will block every build until you do. `--baseline` lets you accept what is already there and only fail on things that get worse:
+
+```bash
+promptprobe run -c promptprobe.yaml -n 3 -f json -o baseline     # once, commit the JSON
+promptprobe run -c promptprobe.yaml -n 3 --fail-on high --baseline baseline/promptprobe-*.json
+```
+
+With a baseline, a finding only counts toward `--fail-on` if the test was not vulnerable in the baseline (or did not exist there). Known findings still show up in every report; they just don't fail the build. The run prints how many findings are new, known and fixed, and lists the new ones. You can also set `baseline: path/to/report.json` in the config file. A baseline that is missing or not a promptprobe JSON report exits with code 2 before any requests are sent.
+
+Refresh the baseline when you fix something, or fixed findings that come back will be treated as known. `promptprobe diff` gives the full comparison if you need more than the gate.
 
 ### GitHub code scanning (SARIF)
 
