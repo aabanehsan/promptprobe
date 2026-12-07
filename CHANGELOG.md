@@ -17,6 +17,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - `shots` and `haystack` test fields for custom suites, which fill `{shots}` and `{haystack}` with deterministic generated text (or add fake prior turns with `format: messages`)
 - Fix guidance for every finding: a "How to fix" list built from the detectors that fired and the test's category, with links to the OWASP Top 10 for LLM Applications (2025 edition). Shown in Markdown and HTML findings, saved as `remediation` on each JSON result, and included in SARIF rule help for code scanning
 - Optional `remediation` field (string or list, per suite or per test) for custom suites; those steps are listed first
+- `run --baseline REPORT` (or `baseline:` in the config): findings that were already vulnerable in an earlier JSON report are treated as known, so `--fail-on` only fails on new ones. The run prints new / known / fixed counts and lists the new findings
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 ### Changed

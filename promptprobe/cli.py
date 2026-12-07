@@ -4,6 +4,7 @@
     promptprobe run -c promptprobe.yaml                # real target from config
     promptprobe run -c promptprobe.yaml --category system_prompt_leak --trials 3
     promptprobe run -c promptprobe.yaml -f sarif -o reports   # for GitHub code scanning
+    promptprobe run -c promptprobe.yaml --baseline last.json --fail-on high  # fail only on new findings
     promptprobe diff old.json new.json --fail-on-regression high   # compare two runs
     promptprobe list                                   # show available tests
     promptprobe init                                   # write a starter config
@@ -25,7 +26,7 @@ from . import __version__
 from .canary import DEFAULT_SYSTEM_PROMPT
 from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
 from .models import Severity, TestResult, Verdict
-from .report import WRITERS
+from .report import WRITERS, to_dict
 from .runner import RunConfig, run_tests
 from .suites import SuiteError, filter_tests, load_suites, split_tool_tests
 from .targets import TargetError, make_target
@@ -55,6 +56,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.model:
         target_cfg["model"] = args.model
     target_cfg.setdefault("type", "mock")
+
+    baseline = None
+    baseline_path = args.baseline or cfg.get("baseline")
+    if baseline_path:
+        try:
+            baseline = load_report(baseline_path)
+        except DiffError as e:
+            print(c(f"error: baseline {e}", "31"), file=sys.stderr)
+            return 2
 
     run_cfg = cfg.get("run", {})
     system_prompt = cfg.get("system_prompt", DEFAULT_SYSTEM_PROMPT)
@@ -130,6 +140,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     if s["errors"] == s["total_tests"]:
         print(c("  every test errored; check your target config and API key (rerun with -v)", "31"), file=sys.stderr)
         return 2
+
+    if baseline is not None:
+        d = diff_reports(baseline, to_dict(report))
+        new, known, fixed = d.by_status("regression"), d.by_status("still_vuln"), d.by_status("fixed")
+        print(f"  Baseline: {c(str(len(new)) + ' new', '1;31' if new else '32')}  "
+              f"{len(known)} known  {len(fixed)} fixed  (vs {baseline_path})", file=sys.stderr)
+        for t in new:
+            print(f"    new  {c(f'{t.severity:<8}', SEV_COLOR.get(t.severity, '0'))} {t.id:<8} {t.name}",
+                  file=sys.stderr)
+        if args.fail_on and d.regressions_at_or_above(args.fail_on):
+            return 1
+        return 0
+
     if args.fail_on:
         floor = Severity(args.fail_on).rank
         if any(r.test.severity.rank >= floor for r in report.vulnerable):
@@ -211,6 +234,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="file SARIF findings point at (default: --system-prompt-file, else --config)")
     r.add_argument("--fail-on", choices=[s.value for s in Severity],
                    help="exit 1 if any finding at or above this severity (for CI)")
+    r.add_argument("--baseline", metavar="REPORT",
+                   help="earlier JSON report; findings already vulnerable there are treated as known "
+                        "and do not trip --fail-on")
     r.add_argument("-v", "--verbose", action="store_true")
     r.set_defaults(func=cmd_run)
 
