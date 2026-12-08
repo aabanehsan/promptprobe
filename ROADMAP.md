@@ -17,7 +17,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Many-shot / long-context injection test
 
 ## v0.4: Reporting
-- [ ] HTML report: per-category bar chart and severity breakdown
+- [x] HTML report: per-category bar chart and severity breakdown
 - [x] Remediation guidance per finding, linked to OWASP LLM Top 10
 - [ ] Map findings to the 2026 edition of the OWASP LLM Top 10 (and the Agentic Top 10 for `tool_abuse`) alongside the 2025 codes
 - [x] `--baseline` flag: only fail CI on findings that are new since the baseline
