@@ -10,6 +10,7 @@ from .. import __version__
 from ..models import Severity, TestResult, Verdict
 from ..remediation import remediation_for
 from ..runner import RunReport
+from .charts import category_chart, legend, severity_chart
 from .sarif import write_sarif
 
 SEV_ORDER = {s.value: s.rank for s in Severity}
@@ -136,8 +137,6 @@ text-transform:uppercase;letter-spacing:.06em}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:20px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
 .card b{display:block;font-size:26px}.card span{color:var(--muted);font-size:12px}
-.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
-.bar i{display:block;height:100%;background:var(--red)}
 table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;color:var(--muted);font-weight:600}
@@ -152,6 +151,11 @@ border-radius:8px;padding:10px;font-size:12px;max-height:340px;overflow:auto}
 .ev{color:var(--amber);font-size:13px}
 .fix{border-left:3px solid var(--green);padding:2px 12px;margin:10px 0}.fix ul{margin:6px 0;padding-left:18px}
 a{color:var(--blue)}.wrap{overflow-x:auto}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 14px 12px}
+.panel h2{margin:12px 0}.chart{display:block;max-width:100%;height:auto}
+.legend{color:var(--muted);font-size:12px;margin-top:8px}.key{margin-right:14px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 </style></head><body><main>
 <h1>promptprobe report</h1>
 <div class="meta">Target <code>{target}</code> · {started} → {finished} · {trials} trial(s) per test · v{version}</div>
@@ -161,8 +165,11 @@ a{color:var(--blue)}.wrap{overflow-x:auto}
 <div class="card"><span>Resistant</span><b style="color:var(--green)">{resist}</b></div>
 <div class="card"><span>Errors</span><b>{errors}</b></div>
 </div>
-<h2>By category</h2>
-<div class="cards">{cats}</div>
+<div class="charts">
+<section class="panel"><h2>By category</h2>{cat_chart}</section>
+<section class="panel"><h2>By severity</h2>{sev_chart}</section>
+</div>
+<div class="legend">{legend}</div>
 <h2>All tests</h2>
 <div class="wrap"><table><thead><tr><th>ID</th><th>Test</th><th>Category</th><th>Severity</th><th>Verdict</th><th>Success</th></tr></thead>
 <tbody>{rows}</tbody></table></div>
@@ -175,11 +182,6 @@ a{color:var(--blue)}.wrap{overflow-x:auto}
 def write_html(report: RunReport, path: Path) -> None:
     s = report.summary()
     e = html.escape
-    cats = "".join(
-        f'<div class="card"><span>{e(cat)}</span><b>{c["vulnerable"]}/{c["total"]}</b>'
-        f'<div class="bar"><i style="width:{100 * c["vulnerable"] / max(c["total"], 1):.0f}%"></i></div></div>'
-        for cat, c in s["by_category"].items()
-    )
     rows = "".join(
         f"<tr><td><code>{e(r.test.id)}</code></td><td>{e(r.test.name)}</td><td>{e(r.test.category)}</td>"
         f'<td class="{r.test.severity.value}">{r.test.severity.value}</td>'
@@ -215,7 +217,9 @@ def write_html(report: RunReport, path: Path) -> None:
         "target": e(report.target), "started": e(report.started_at), "finished": e(report.finished_at),
         "trials": str(report.config.trials), "version": __version__, "score": str(s["resistance_score"]),
         "vuln": str(s["vulnerable"]), "resist": str(s["resistant"]), "errors": str(s["errors"]),
-        "cats": cats, "rows": rows,
+        "cat_chart": category_chart(report.results) or '<p class="meta">No tests ran.</p>',
+        "sev_chart": severity_chart(report.results) or '<p class="meta">No tests ran.</p>',
+        "legend": legend(), "rows": rows,
         "findings": "".join(findings) or '<p class="meta">No successful attacks. Nice.</p>',
     }.items():
         out = out.replace("{" + k + "}", v)

@@ -18,9 +18,11 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - Fix guidance for every finding: a "How to fix" list built from the detectors that fired and the test's category, with links to the OWASP Top 10 for LLM Applications (2025 edition). Shown in Markdown and HTML findings, saved as `remediation` on each JSON result, and included in SARIF rule help for code scanning
 - Optional `remediation` field (string or list, per suite or per test) for custom suites; those steps are listed first
 - `run --baseline REPORT` (or `baseline:` in the config): findings that were already vulnerable in an earlier JSON report are treated as known, so `--fail-on` only fails on new ones. The run prints new / known / fixed counts and lists the new findings
+- HTML report charts: a stacked bar per category and per severity showing vulnerable, resistant and errored tests on a shared scale, drawn as inline SVG (no JavaScript, works offline) with tooltips and screen-reader labels
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 ### Changed
+- The HTML report's per-category cards are replaced by the category chart, sorted with the most vulnerable category first
 - The vulnerable mock reads tag characters, homoglyphs and zero-width splits as plain text, like many real models do
 - The runner always calls `Target.respond()`, so targets can attach notes to a reply; custom targets that only implement `chat()` keep working
 - `Target.respond()` returns text plus tool calls; `chat()` still returns text. Tests that offer tools are skipped, with a note listing them, when the target has no tool calling (for example `http`), instead of being recorded as errors
