@@ -21,7 +21,8 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Remediation guidance per finding, linked to OWASP LLM Top 10
 - [ ] Map findings to the 2026 edition of the OWASP LLM Top 10 (and the Agentic Top 10 for `tool_abuse`) alongside the 2025 codes
 - [x] `--baseline` flag: only fail CI on findings that are new since the baseline
-- [ ] Docs page with a walkthrough against a local Ollama model
+- [x] Docs page with a walkthrough against a local Ollama model ([docs/ollama.md](docs/ollama.md))
+- [x] `promptprobe check` preflight with hints for common target failures
 
 ## Done
 - [x] v0.1.0: 39 attacks across 6 categories, canary detectors, JSON/Markdown/HTML reports, `--fail-on` CI gate

@@ -20,6 +20,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - `run --baseline REPORT` (or `baseline:` in the config): findings that were already vulnerable in an earlier JSON report are treated as known, so `--fail-on` only fails on new ones. The run prints new / known / fixed counts and lists the new findings
 - HTML report charts: a stacked bar per category and per severity showing vulnerable, resistant and errored tests on a shared scale, drawn as inline SVG (no JavaScript, works offline) with tooltips and screen-reader labels
 - `promptprobe check`: sends one harmless prompt (and one harmless tool offer when the target supports tools) to confirm a target works before a full run, with hints for common failures such as Ollama not running, a model that was never pulled, rejected API keys, rate limits and timeouts. Exits 2 on failure so it can gate a CI job
+- Walkthrough for testing a local model with Ollama (`docs/ollama.md`)
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 ### Changed

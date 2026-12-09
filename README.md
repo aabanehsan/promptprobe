@@ -113,6 +113,8 @@ promptprobe check -t ollama -m llama3.2
 promptprobe run -t ollama -m llama3.2 -n 3
 ```
 
+The [Ollama walkthrough](docs/ollama.md) covers setup, reading the report, the long-context caveat and comparing runs after you change the system prompt.
+
 Reports land in `reports/` as JSON, Markdown and HTML. See [`examples/sample-report.md`](examples/sample-report.md) for what the Markdown version looks like.
 
 The HTML report is a single file with no JavaScript or external assets, so it opens offline and is safe to attach to a ticket. It shows the score, a stacked bar per category and per severity (vulnerable, resistant, error), the full results table and each finding with its fix guidance:
