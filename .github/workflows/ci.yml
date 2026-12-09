@@ -17,6 +17,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+      - name: Preflight check passes against the mock, fails on a dead Ollama
+        run: |
+          promptprobe check -t mock -m hardened
+          set +e
+          promptprobe check -t ollama -m llama3.2 > check.txt
+          test $? -eq 2
+          grep -q "ollama serve" check.txt
       - name: Smoke test against the hardened mock
         run: promptprobe run -t mock -m hardened --fail-on low -f md -o reports
       - name: Vulnerable mock should be caught

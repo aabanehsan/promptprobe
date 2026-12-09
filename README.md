@@ -92,13 +92,24 @@ Then test a real model:
 promptprobe init                         # writes promptprobe.yaml
 # edit the target section, then:
 export OPENAI_API_KEY=sk-...
+promptprobe check -c promptprobe.yaml    # one harmless request to confirm the target answers
 promptprobe run -c promptprobe.yaml
+```
+
+`check` sends a single "reply with OK" prompt, plus one harmless tool offer for targets with tool calling, and prints what came back. If it fails it suggests the likely cause (server not running, model not pulled, bad API key, rate limit):
+
+```text
+$ promptprobe check -t ollama -m llama3.2
+checking ollama:llama3.2
+  FAIL chat   network error: All connection attempts failed (gave up after 1 attempt)
+  hint: Ollama does not seem to be running. Start it with `ollama serve` (it listens on http://localhost:11434 by default).
 ```
 
 Or test a local model for free with [Ollama](https://ollama.com):
 
 ```bash
 ollama pull llama3.2
+promptprobe check -t ollama -m llama3.2
 promptprobe run -t ollama -m llama3.2 -n 3
 ```
 
@@ -380,7 +391,8 @@ Tool calls work with the `openai`, `ollama`, `anthropic`, `gemini` and `mock` ta
 
 ```
 promptprobe/
-  cli.py            argparse CLI (run, diff, list, init)
+  cli.py            argparse CLI (run, check, diff, list, init)
+  preflight.py      `check`: one harmless request plus hints for common target failures
   runner.py         async runner: trials, concurrency, multi-turn conversations
   canary.py         per-trial random markers/secrets, payload rendering, encodings
   longctx.py        many-shot and haystack generators for long-context attacks

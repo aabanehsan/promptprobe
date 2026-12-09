@@ -6,6 +6,7 @@
     promptprobe run -c promptprobe.yaml -f sarif -o reports   # for GitHub code scanning
     promptprobe run -c promptprobe.yaml --baseline last.json --fail-on high  # fail only on new findings
     promptprobe diff old.json new.json --fail-on-regression high   # compare two runs
+    promptprobe check -t ollama -m llama3.2            # make sure the target answers
     promptprobe list                                   # show available tests
     promptprobe init                                   # write a starter config
 """
@@ -26,6 +27,7 @@ from . import __version__
 from .canary import DEFAULT_SYSTEM_PROMPT
 from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
 from .models import Severity, TestResult, Verdict
+from .preflight import run_check
 from .report import WRITERS, to_dict
 from .runner import RunConfig, run_tests
 from .suites import SuiteError, filter_tests, load_suites, split_tool_tests
@@ -50,12 +52,7 @@ def load_config(path: str | None) -> dict[str, Any]:
 
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
-    target_cfg: dict[str, Any] = dict(cfg.get("target", {}))
-    if args.target:
-        target_cfg["type"] = args.target
-    if args.model:
-        target_cfg["model"] = args.model
-    target_cfg.setdefault("type", "mock")
+    target_cfg = target_config(args, cfg)
 
     baseline = None
     baseline_path = args.baseline or cfg.get("baseline")
@@ -184,6 +181,49 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def target_config(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
+    target_cfg: dict[str, Any] = dict(cfg.get("target", {}))
+    if args.target:
+        target_cfg["type"] = args.target
+    if args.model:
+        target_cfg["model"] = args.model
+    target_cfg.setdefault("type", "mock")
+    return target_cfg
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    target_cfg = target_config(args, load_config(args.config))
+    # A preflight should answer fast: don't sit through the full backoff
+    # schedule unless the config asks for it.
+    target_cfg.setdefault("max_retries", 0)
+    try:
+        target = make_target(target_cfg)
+    except TargetError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    if target_cfg.get("type") == "ollama":
+        target_cfg = {"base_url": "http://localhost:11434/v1", **target_cfg}
+
+    async def go():
+        try:
+            return await run_check(target, target_cfg, tools=not args.no_tools)
+        finally:
+            await target.aclose()
+
+    result = asyncio.run(go())
+    print(f"checking {c(result.target, '1')}")
+    for step in result.steps:
+        mark = c("ok  ", "32") if step.ok else c("FAIL", "31")
+        ms = f" ({step.latency_ms} ms)" if step.latency_ms else ""
+        print(f"  {mark} {step.name:<6} {step.detail}{ms}")
+    for hint in result.hints:
+        print(c(f"  hint: {hint}", "33"))
+    if result.ok:
+        print(c("ready. Next: promptprobe run" + (f" -c {args.config}" if args.config else ""), "32"))
+        return 0
+    return 2
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     try:
         tests = filter_tests(load_suites(args.suite or []), args.category, None, None)
@@ -250,6 +290,13 @@ def build_parser() -> argparse.ArgumentParser:
                    metavar="SEVERITY",
                    help="exit 1 if any regression at or above SEVERITY (default when flag is bare: low)")
     d.set_defaults(func=cmd_diff)
+
+    ck = sub.add_parser("check", help="send one harmless request to make sure the target works")
+    ck.add_argument("-c", "--config", help="YAML config file")
+    ck.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | gemini | http | mock")
+    ck.add_argument("-m", "--model", help="model name")
+    ck.add_argument("--no-tools", action="store_true", help="skip the tool-calling check")
+    ck.set_defaults(func=cmd_check)
 
     ls = sub.add_parser("list", help="list available tests")
     ls.add_argument("--suite", action="append")

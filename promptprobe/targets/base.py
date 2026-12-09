@@ -111,7 +111,7 @@ class HTTPTarget(Target):
             try:
                 r = await self._client.post(url, headers=headers, json=body)
             except httpx.TransportError as e:
-                last = f"network error: {e}"
+                last = f"network error: {str(e) or type(e).__name__}"
             else:
                 if r.status_code < 400:
                     try:
