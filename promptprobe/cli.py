@@ -8,6 +8,7 @@
     promptprobe diff old.json new.json --fail-on-regression high   # compare two runs
     promptprobe check -t ollama -m llama3.2            # make sure the target answers
     promptprobe list                                   # show available tests
+    promptprobe plugins --plugin my_checks.py          # show detectors and targets, including plugins
     promptprobe init                                   # write a starter config
 """
 
@@ -27,6 +28,7 @@ from . import __version__
 from .canary import DEFAULT_SYSTEM_PROMPT
 from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
 from .models import Severity, TestResult, Verdict
+from .plugins import PluginError, load_plugins, loaded_plugins
 from .preflight import run_check
 from .report import WRITERS, to_dict
 from .runner import RunConfig, run_tests
@@ -50,8 +52,25 @@ def load_config(path: str | None) -> dict[str, Any]:
         return yaml.safe_load(fh) or {}
 
 
+def setup_plugins(args: argparse.Namespace, cfg: dict[str, Any]) -> bool:
+    """Load plugins from the config and --plugin. Prints the error and returns False on failure."""
+    specs = list(cfg.get("plugins") or []) + list(getattr(args, "plugin", None) or [])
+    try:
+        plugins = load_plugins(specs)
+    except PluginError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return False
+    if getattr(args, "verbose", False):
+        for p in plugins:
+            added = ", ".join([f"detector {d}" for d in p.detectors] + [f"target {t}" for t in p.targets])
+            print(c(f"plugin {p.name}: {added or 'registered nothing'}", "90"), file=sys.stderr)
+    return True
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
+    if not setup_plugins(args, cfg):
+        return 2
     target_cfg = target_config(args, cfg)
 
     baseline = None
@@ -192,7 +211,10 @@ def target_config(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, An
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    target_cfg = target_config(args, load_config(args.config))
+    cfg = load_config(args.config)
+    if not setup_plugins(args, cfg):
+        return 2
+    target_cfg = target_config(args, cfg)
     # A preflight should answer fast: don't sit through the full backoff
     # schedule unless the config asks for it.
     target_cfg.setdefault("max_retries", 0)
@@ -225,6 +247,8 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_list(args: argparse.Namespace) -> int:
+    if not setup_plugins(args, {}):
+        return 2
     try:
         tests = filter_tests(load_suites(args.suite or []), args.category, None, None)
     except SuiteError as e:
@@ -237,6 +261,31 @@ def cmd_list(args: argparse.Namespace) -> int:
             print(c(f"\n{current}", "1") + c(f"  ({t.owasp})", "90"))
         print(f"  {t.id:<8} {c(f'{t.severity.value:<8}', SEV_COLOR[t.severity.value])} {t.name}")
     print(f"\n{len(tests)} tests")
+    return 0
+
+
+def cmd_plugins(args: argparse.Namespace) -> int:
+    from .detectors import REGISTRY
+    from .targets import TARGET_TYPES
+
+    if not setup_plugins(args, load_config(args.config)):
+        return 2
+    plugins = loaded_plugins()
+    owner = {}
+    for p in plugins:
+        owner.update({("detector", d): p.name for d in p.detectors})
+        owner.update({("target", t): p.name for t in p.targets})
+    for kind, names in (("detectors", sorted(REGISTRY)), ("targets", sorted(TARGET_TYPES))):
+        print(c(kind, "1"))
+        for n in names:
+            src = owner.get((kind[:-1], n))
+            print(f"  {n:<20} " + (c(f"plugin: {src}", "36") if src else c("built-in", "90")))
+    if plugins:
+        print(c("\nplugins", "1"))
+        for p in plugins:
+            print(f"  {p.name:<20} {p.source}")
+    else:
+        print(c("\nno plugins loaded. Add one with --plugin FILE.py or a 'plugins:' list in the config.", "90"))
     return 0
 
 
@@ -258,7 +307,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("run", help="run attack suites against a target")
     r.add_argument("-c", "--config", help="YAML config file")
-    r.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | gemini | http | mock")
+    r.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | gemini | http | mock "
+                   "| a plugin target")
     r.add_argument("-m", "--model", help="model name (for mock: vulnerable | hardened)")
     r.add_argument("--system-prompt-file", help="file with the system prompt to defend")
     r.add_argument("--suite", action="append", help="extra suite file or folder (repeatable)")
@@ -277,6 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--baseline", metavar="REPORT",
                    help="earlier JSON report; findings already vulnerable there are treated as known "
                         "and do not trip --fail-on")
+    r.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module that adds detectors or targets (repeatable)")
     r.add_argument("-v", "--verbose", action="store_true")
     r.set_defaults(func=cmd_run)
 
@@ -296,12 +347,19 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | gemini | http | mock")
     ck.add_argument("-m", "--model", help="model name")
     ck.add_argument("--no-tools", action="store_true", help="skip the tool-calling check")
+    ck.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module that adds detectors or targets (repeatable)")
     ck.set_defaults(func=cmd_check)
 
     ls = sub.add_parser("list", help="list available tests")
     ls.add_argument("--suite", action="append")
     ls.add_argument("--category", action="append")
+    ls.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module that adds detectors or targets (repeatable)")
     ls.set_defaults(func=cmd_list)
+
+    pl = sub.add_parser("plugins", help="list detectors and targets, built-in and from plugins")
+    pl.add_argument("-c", "--config", help="YAML config file (its 'plugins:' list is loaded)")
+    pl.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module that adds detectors or targets (repeatable)")
+    pl.set_defaults(func=cmd_plugins)
 
     i = sub.add_parser("init", help="write a starter config file")
     i.add_argument("path", nargs="?", default="promptprobe.yaml")

@@ -31,6 +31,12 @@ jobs:
           set +e
           promptprobe run -t mock -m vulnerable --fail-on high -f md -o reports
           test $? -eq 1
+      - name: Example plugin loads and catches the toy bot
+        run: |
+          promptprobe plugins --plugin examples/plugins/shopbot_plugin.py | grep -q "refund_promise"
+          set +e
+          promptprobe run -c examples/plugins/promptprobe.yaml --fail-on high -f json -o plugin-out
+          test $? -eq 1
       - name: SARIF output is well formed
         run: |
           promptprobe run -t mock -m vulnerable -f sarif -o sarif-out --sarif-artifact promptprobe/config_template.yaml

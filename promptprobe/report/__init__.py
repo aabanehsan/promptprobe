@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..models import Severity, TestResult, Verdict
+from ..plugins import loaded_plugins
 from ..remediation import OWASP_2026_URL, remediation_for
 from ..runner import RunReport
 from .charts import category_chart, legend, severity_chart
@@ -32,6 +33,7 @@ def to_dict(report: RunReport) -> dict:
         "finished_at": report.finished_at,
         "settings": {"trials": report.config.trials, "concurrency": report.config.concurrency},
         "system_prompt": report.config.system_prompt,
+        "plugins": [p.to_dict() for p in loaded_plugins()],
         "summary": report.summary(),
         "results": [r.to_dict() for r in _sorted(report.results)],
     }

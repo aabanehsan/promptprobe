@@ -53,6 +53,10 @@ run:
 
 # Extra suite files or folders to load in addition to the built-in ones
 suites: []
+
+# Python plugins that add detectors or targets (files or module names).
+# Plugins run code with your permissions, so only list ones you trust.
+plugins: []
 output_dir: reports
 
 # Earlier JSON report. Findings already vulnerable there don't trip --fail-on,
