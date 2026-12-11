@@ -140,7 +140,7 @@ def test_entry_points_autoload(monkeypatch, tmp_path):
 
 def test_cli_run_with_example_plugin(tmp_path, monkeypatch):
     monkeypatch.chdir(ROOT)
-    rc = main(["run", "-c", "examples/plugins/promptprobe.yaml", "-f", "json", "-o", str(tmp_path),
+    rc = main(["run", "-c", "examples/plugins/demo.yaml", "-f", "json", "-o", str(tmp_path),
                "--fail-on", "high"])
     assert rc == 1  # BR-001 (high) is a real finding against the toy bot
     [report] = tmp_path.glob("*.json")

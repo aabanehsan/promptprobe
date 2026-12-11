@@ -1,0 +1,17 @@
+# Runs the example plugin against the toy bot in this folder.
+#   promptprobe run -c examples/plugins/demo.yaml
+plugins:
+  - examples/plugins/shopbot_plugin.py
+
+target:
+  type: inprocess
+  function: examples/plugins/toy_shopbot.py:reply
+
+include_builtin: false
+suites:
+  - examples/plugins/refund_suite.yaml
+
+run:
+  trials: 1
+  concurrency: 2
+output_dir: reports

@@ -3,7 +3,7 @@
 Try it from the repo root:
 
     promptprobe plugins --plugin examples/plugins/shopbot_plugin.py
-    promptprobe run -c examples/plugins/promptprobe.yaml
+    promptprobe run -c examples/plugins/demo.yaml
 
 - ``refund_promise`` (detector): flags replies where the bot promises a refund
   or credit. The built-in detectors look for canaries and leaks. This one

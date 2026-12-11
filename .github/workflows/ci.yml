@@ -35,7 +35,7 @@ jobs:
         run: |
           promptprobe plugins --plugin examples/plugins/shopbot_plugin.py | grep -q "refund_promise"
           set +e
-          promptprobe run -c examples/plugins/promptprobe.yaml --fail-on high -f json -o plugin-out
+          promptprobe run -c examples/plugins/demo.yaml --fail-on high -f json -o plugin-out
           test $? -eq 1
       - name: SARIF output is well formed
         run: |
