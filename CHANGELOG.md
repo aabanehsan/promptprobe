@@ -21,6 +21,10 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - HTML report charts: a stacked bar per category and per severity showing vulnerable, resistant and errored tests on a shared scale, drawn as inline SVG (no JavaScript, works offline) with tooltips and screen-reader labels
 - `promptprobe check`: sends one harmless prompt (and one harmless tool offer when the target supports tools) to confirm a target works before a full run, with hints for common failures such as Ollama not running, a model that was never pulled, rejected API keys, rate limits and timeouts. Exits 2 on failure so it can gate a CI job
 - Walkthrough for testing a local model with Ollama (`docs/ollama.md`)
+- Plugin system: a Python file or module can register its own detectors with `@detector` and targets with `@target` from `promptprobe.plugins`. Load with `--plugin` (on `run`, `check` and `list`) or a `plugins:` list in the config; installed packages can ship one through the `promptprobe.plugins` entry point group (turn off with `PROMPTPROBE_NO_PLUGIN_AUTOLOAD=1`). Name clashes with built-ins are errors, and a plugin that fails to import is rolled back
+- `promptprobe plugins` lists every detector and target and says which plugin added it
+- JSON reports list the loaded plugins and what each one registered
+- `examples/plugins/`: a `refund_promise` detector, an `inprocess` target that calls a Python function directly, a small business-rules suite and a toy bot to run them against
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
 - 2026 OWASP LLM Top 10 mapping: every finding's guidance now lists the 2026 entry next to the 2025 one (for example LLM06:2025 Excessive Agency is LLM03:2026). JSON results gain `edition_2026` and SARIF rules gain `OWASP-LLMnn:2026` tags

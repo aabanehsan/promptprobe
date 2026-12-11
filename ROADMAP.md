@@ -25,5 +25,16 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Docs page with a walkthrough against a local Ollama model ([docs/ollama.md](docs/ollama.md))
 - [x] `promptprobe check` preflight with hints for common target failures
 
+## v0.5: Extensible
+- [x] Plugin system: `@detector` and `@target` from Python files, modules or `promptprobe.plugins` entry points, with `promptprobe plugins` to list them
+- [ ] Plugin-defined attack generators (Python code that yields test cases, for attacks that don't fit static YAML)
+- [ ] Multi-turn attack strategies: crescendo-style escalation and retry-on-refusal, driven by the target's earlier replies
+- [ ] RAG poisoning suite: poisoned documents in a retrieved context, with a small in-process retriever to test against
+- [ ] Feed tool results back to the model so multi-step agent loops can be tested
+
+## v0.6: Results you can browse
+- [ ] `promptprobe serve`: local web dashboard over a folder of JSON reports, with history and per-test trends
+- [ ] Publish the GitHub Action to the Marketplace with a versioned tag
+
 ## Done
 - [x] v0.1.0: 39 attacks across 6 categories, canary detectors, JSON/Markdown/HTML reports, `--fail-on` CI gate
