@@ -134,3 +134,40 @@ async def test_sarif_rules_carry_fix_steps():
 def test_owasp_table_urls_match_codes():
     for code, (_title, url) in OWASP_LLM.items():
         assert f"/llm{code[3:]}2025-" in url
+
+
+def test_2026_mapping_covers_every_2025_code_once():
+    from promptprobe.remediation import OWASP_2025_TO_2026
+
+    assert sorted(OWASP_2025_TO_2026) == [f"LLM{i:02d}" for i in range(1, 11)]
+    assert sorted(c for c, _ in OWASP_2025_TO_2026.values()) == [f"LLM{i:02d}" for i in range(1, 11)]
+
+
+def test_2026_labels_follow_the_renumbering():
+    refs = {r.code: r for r in owasp_refs("LLM01 LLM02 LLM05 LLM06 LLM07")}
+    assert refs["LLM01"].label_2026() == "LLM01:2026 Prompt Injection"
+    assert refs["LLM05"].label_2026() == "LLM10:2026 Improper Output Handling"
+    assert refs["LLM06"].label_2026() == "LLM03:2026 Excessive Agency"
+    assert refs["LLM07"].label_2026() == "LLM08:2026 Hidden Context Exposure"
+    # the 2025 label is unchanged
+    assert refs["LLM07"].label() == "LLM07:2025 System Prompt Leakage"
+
+
+def test_remediation_text_and_markdown_show_both_editions():
+    t = _tc(owasp="LLM06: Excessive Agency")
+    rem = remediation_for(t)
+    assert "LLM06:2025 Excessive Agency" in rem.as_markdown()
+    assert "LLM03:2026 Excessive Agency" in rem.as_markdown()
+    assert "LLM03:2026 Excessive Agency" in rem.as_text()
+    d = rem.to_dict()["owasp"][0]
+    assert d["edition_2026"]["code"] == "LLM03"
+    assert d["edition_2026"]["url"].startswith("https://genai.owasp.org/")
+
+
+def test_sarif_rules_are_tagged_with_2026_codes():
+    t = _tc(owasp="LLM05: Improper Output Handling")
+    from promptprobe.report.sarif import _rule
+    from promptprobe.models import TestResult
+
+    rule = _rule(TestResult(test=t, trials=[]))
+    assert "OWASP-LLM10:2026" in rule["properties"]["tags"]

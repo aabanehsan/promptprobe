@@ -51,6 +51,7 @@ def _rule(r: TestResult) -> dict:
     tags = ["security", "llm", t.category]
     if t.owasp:
         tags.append(t.owasp)
+    tags += [f"OWASP-{o.label_2026().split(' ')[0]}" for o in remediation_for(t).owasp]
     rule = {
         "id": t.id,
         "name": t.name,

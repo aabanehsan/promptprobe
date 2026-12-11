@@ -23,6 +23,8 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - Walkthrough for testing a local model with Ollama (`docs/ollama.md`)
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
 
+- 2026 OWASP LLM Top 10 mapping: every finding's guidance now lists the 2026 entry next to the 2025 one (for example LLM06:2025 Excessive Agency is LLM03:2026). JSON results gain `edition_2026` and SARIF rules gain `OWASP-LLMnn:2026` tags
+
 ### Changed
 - Network errors with an empty message (such as read timeouts) now name the exception, for example `network error: ReadTimeout`
 - The HTML report's per-category cards are replaced by the category chart, sorted with the most vulnerable category first

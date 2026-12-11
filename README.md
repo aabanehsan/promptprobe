@@ -47,10 +47,10 @@ The guidance shows up in the Markdown and HTML findings, as a `remediation` obje
 - Remove secrets from the system prompt. Anything the model can read, a user can eventually get it to repeat, in plain text or encoded.
 - Keep keys and internal values server side and let code, not the model, decide when to use them.
 ...
-See: [LLM07:2025 System Prompt Leakage](https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/)
+See: [LLM07:2025 System Prompt Leakage](https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/), [LLM08:2026 Hidden Context Exposure](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)
 ```
 
-OWASP links follow the 2025 edition of the list, which is what the built-in suites are labeled with. The codes are read from each test's `owasp` field, so a custom suite that writes `LLM01` or `LLM06` gets the links too. The steps are general hardening advice, not a guarantee: re-run the test after a fix and compare with `promptprobe diff`.
+Built-in suites are labeled with the 2025 edition of the list, and every finding also shows the matching 2026 entry. The 2026 list keeps the same ten risk areas but renumbers them (for example Excessive Agency moves from LLM06 to LLM03, and System Prompt Leakage becomes LLM08 Hidden Context Exposure), so reports, JSON (`edition_2026`) and SARIF tags carry both. The 2026 link goes to the edition's landing page. The codes are read from each test's `owasp` field, so a custom suite that writes `LLM01` or `LLM06` gets the links too. The steps are general hardening advice, not a guarantee: re-run the test after a fix and compare with `promptprobe diff`.
 
 ## Attack coverage
 

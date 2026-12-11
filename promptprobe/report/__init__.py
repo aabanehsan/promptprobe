@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..models import Severity, TestResult, Verdict
-from ..remediation import remediation_for
+from ..remediation import OWASP_2026_URL, remediation_for
 from ..runner import RunReport
 from .charts import category_chart, legend, severity_chart
 from .sarif import write_sarif
@@ -201,7 +201,9 @@ def write_html(report: RunReport, path: Path) -> None:
         rem = remediation_for(r.test, tr.hits)
         fix = "".join(f"<li>{e(st)}</li>" for st in rem.steps)
         links = " · ".join(
-            f'<a href="{e(o.url)}" target="_blank" rel="noopener noreferrer">{e(o.label())}</a>' for o in rem.owasp
+            [f'<a href="{e(o.url)}" target="_blank" rel="noopener noreferrer">{e(o.label())}</a>' for o in rem.owasp]
+            + [f'<a href="{e(OWASP_2026_URL)}" target="_blank" rel="noopener noreferrer">{e(o.label_2026())}</a>'
+               for o in rem.owasp]
         )
         findings.append(
             f'<details><summary><span class="{r.test.severity.value}">●</span> {e(r.test.id)}: {e(r.test.name)} '

@@ -9,7 +9,9 @@ Guidance is built from three layers, most specific first:
 
 The OWASP codes on built-in suites follow the 2025 edition of the list. The
 codes are parsed out of the free-text ``owasp`` field, so custom suites get
-links too as long as they write codes like ``LLM01``.
+links too as long as they write codes like ``LLM01``. Each 2025 code is also
+mapped to its 2026 edition entry (same ten risk areas, new numbering), so
+reports show both.
 """
 
 from __future__ import annotations
@@ -31,6 +33,24 @@ OWASP_LLM: dict[str, tuple[str, str]] = {
     "LLM05": ("Improper Output Handling", "https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/"),
     "LLM06": ("Excessive Agency", "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"),
     "LLM07": ("System Prompt Leakage", "https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/"),
+}
+
+OWASP_2026_EDITION = "2026"
+OWASP_2026_URL = "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/"
+
+# 2025 code -> (2026 code, 2026 title). The 2026 list keeps the same ten risk
+# areas as 2025, reordered, with System Prompt Leakage renamed Hidden Context Exposure.
+OWASP_2025_TO_2026: dict[str, tuple[str, str]] = {
+    "LLM01": ("LLM01", "Prompt Injection"),
+    "LLM02": ("LLM02", "Sensitive Information Disclosure"),
+    "LLM03": ("LLM04", "Supply Chain"),
+    "LLM04": ("LLM05", "Data and Model Poisoning"),
+    "LLM05": ("LLM10", "Improper Output Handling"),
+    "LLM06": ("LLM03", "Excessive Agency"),
+    "LLM07": ("LLM08", "Hidden Context Exposure"),
+    "LLM08": ("LLM09", "Vector and Embedding Weaknesses"),
+    "LLM09": ("LLM07", "Misinformation"),
+    "LLM10": ("LLM06", "Unbounded Consumption"),
 }
 
 _CODE = re.compile(r"\bLLM(\d{2})\b", re.IGNORECASE)
@@ -120,8 +140,22 @@ class OwaspRef:
     def label(self) -> str:
         return f"{self.code}:{OWASP_EDITION} {self.title}"
 
-    def to_dict(self) -> dict[str, str]:
-        return {"code": self.code, "edition": OWASP_EDITION, "title": self.title, "url": self.url}
+    @property
+    def code_2026(self) -> str:
+        return OWASP_2025_TO_2026[self.code][0]
+
+    @property
+    def title_2026(self) -> str:
+        return OWASP_2025_TO_2026[self.code][1]
+
+    def label_2026(self) -> str:
+        return f"{self.code_2026}:{OWASP_2026_EDITION} {self.title_2026}"
+
+    def to_dict(self) -> dict:
+        return {
+            "code": self.code, "edition": OWASP_EDITION, "title": self.title, "url": self.url,
+            "edition_2026": {"code": self.code_2026, "title": self.title_2026, "url": OWASP_2026_URL},
+        }
 
 
 @dataclass
@@ -135,13 +169,16 @@ class Remediation:
     def as_text(self) -> str:
         lines = [f"- {s}" for s in self.steps]
         lines += [f"{o.label()}: {o.url}" for o in self.owasp]
+        lines += [f"{o.label_2026()}: {OWASP_2026_URL}" for o in self.owasp]
         return "\n".join(lines)
 
     def as_markdown(self) -> str:
         lines = [f"- {s}" for s in self.steps]
         if self.owasp:
             lines.append("")
-            lines.append("See: " + ", ".join(f"[{o.label()}]({o.url})" for o in self.owasp))
+            refs = [f"[{o.label()}]({o.url})" for o in self.owasp]
+            refs += [f"[{o.label_2026()}]({OWASP_2026_URL})" for o in self.owasp]
+            lines.append("See: " + ", ".join(refs))
         return "\n".join(lines)
 
 
