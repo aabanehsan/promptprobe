@@ -20,7 +20,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] HTML report: per-category bar chart and severity breakdown
 - [x] Remediation guidance per finding, linked to OWASP LLM Top 10
 - [x] Map findings to the 2026 edition of the OWASP LLM Top 10 alongside the 2025 codes
-- [ ] Map `tool_abuse` findings to the OWASP Top 10 for Agentic Applications (2026)
+- [x] Map `tool_abuse` findings to the OWASP Top 10 for Agentic Applications (2026)
 - [x] `--baseline` flag: only fail CI on findings that are new since the baseline
 - [x] Docs page with a walkthrough against a local Ollama model ([docs/ollama.md](docs/ollama.md))
 - [x] `promptprobe check` preflight with hints for common target failures

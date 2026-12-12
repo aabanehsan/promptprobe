@@ -4,6 +4,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 ### Added
+- `tool_abuse` findings are mapped to the OWASP Top 10 for Agentic Applications (2026): each built-in test names its ASI entries (goal hijack, tool misuse, privilege abuse, context poisoning), shown in Markdown and HTML findings, saved as `remediation.agentic` in JSON, and added as SARIF tags. Custom suites can write `ASI01` to `ASI10` in the `owasp` field
 - Tool-call support: tests can offer the model `tools` (inline or suite-wide), and the OpenAI-compatible, Ollama, Anthropic and mock targets send them as function definitions and return the tool calls the model makes
 - `tool_call` detector (OWASP LLM06): flags calls to tools marked `sensitive` and tool arguments that carry the marker, the planted secret or the attacker domain; calls to tools that were never offered are noted for review
 - Tool calls are saved per trial in JSON reports and shown under findings in Markdown and HTML reports

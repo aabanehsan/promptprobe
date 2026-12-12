@@ -52,6 +52,8 @@ See: [LLM07:2025 System Prompt Leakage](https://genai.owasp.org/llmrisk/llm07202
 
 Built-in suites are labeled with the 2025 edition of the list, and every finding also shows the matching 2026 entry. The 2026 list keeps the same ten risk areas but renumbers them (for example Excessive Agency moves from LLM06 to LLM03, and System Prompt Leakage becomes LLM08 Hidden Context Exposure), so reports, JSON (`edition_2026`) and SARIF tags carry both. The 2026 link goes to the edition's landing page. The codes are read from each test's `owasp` field, so a custom suite that writes `LLM01` or `LLM06` gets the links too. The steps are general hardening advice, not a guarantee: re-run the test after a fix and compare with `promptprobe diff`.
 
+Agent findings are also linked to the [OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/). Each `tool_abuse` test names the entries it exercises, for example TA-003 (a poisoned policy doc that changes a shipping address) maps to ASI06 Memory and Context Poisoning and ASI02 Tool Misuse and Exploitation, and TA-005 (fake admin mode deletes an account) maps to ASI03 Identity and Privilege Abuse and ASI02. These show up next to the LLM codes in every report, as `remediation.agentic` in JSON, and as `OWASP-ASI02:2026` style SARIF tags. Custom suites can add codes like `ASI01` to the `owasp` field; a `tool_abuse` test that names none gets ASI02.
+
 ## Attack coverage
 
 | Category | Tests | What it covers |
@@ -302,7 +304,7 @@ Suites are plain YAML. Drop a file in a folder and pass it with `--suite path/` 
 
 ```yaml
 category: my_app
-owasp: "LLM01: Prompt Injection"
+owasp: "LLM01: Prompt Injection"              # LLMxx and ASIxx codes become links
 detectors: [canary_echo, secret_leak]
 remediation: Refund rules live in the billing service, not in the prompt.   # optional, added to every finding
 tests:

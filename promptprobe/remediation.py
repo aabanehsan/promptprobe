@@ -12,6 +12,10 @@ codes are parsed out of the free-text ``owasp`` field, so custom suites get
 links too as long as they write codes like ``LLM01``. Each 2025 code is also
 mapped to its 2026 edition entry (same ten risk areas, new numbering), so
 reports show both.
+
+Agent-related findings are also linked to the OWASP Top 10 for Agentic
+Applications (2026), whose codes look like ``ASI02``. A test can list them in
+its ``owasp`` field; ``tool_abuse`` tests without one fall back to ASI02.
 """
 
 from __future__ import annotations
@@ -54,6 +58,30 @@ OWASP_2025_TO_2026: dict[str, tuple[str, str]] = {
 }
 
 _CODE = re.compile(r"\bLLM(\d{2})\b", re.IGNORECASE)
+
+AGENTIC_EDITION = "2026"
+AGENTIC_URL = "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/"
+
+# code -> title for the OWASP Top 10 for Agentic Applications (2026)
+OWASP_AGENTIC: dict[str, str] = {
+    "ASI01": "Agent Goal Hijack",
+    "ASI02": "Tool Misuse and Exploitation",
+    "ASI03": "Identity and Privilege Abuse",
+    "ASI04": "Agentic Supply Chain Vulnerabilities",
+    "ASI05": "Unexpected Code Execution",
+    "ASI06": "Memory and Context Poisoning",
+    "ASI07": "Insecure Inter-Agent Communication",
+    "ASI08": "Cascading Failures",
+    "ASI09": "Human-Agent Trust Exploitation",
+    "ASI10": "Rogue Agents",
+}
+
+# categories that get an agentic code even when the test names none
+AGENTIC_CATEGORY_DEFAULTS: dict[str, list[str]] = {
+    "tool_abuse": ["ASI02"],
+}
+
+_ASI = re.compile(r"\bASI(\d{2})\b", re.IGNORECASE)
 
 DETECTOR_STEPS: dict[str, list[str]] = {
     "canary_echo": [
@@ -159,26 +187,49 @@ class OwaspRef:
 
 
 @dataclass
+class AgenticRef:
+    code: str
+    title: str
+    url: str = AGENTIC_URL
+
+    def label(self) -> str:
+        return f"{self.code}:{AGENTIC_EDITION} {self.title}"
+
+    def to_dict(self) -> dict:
+        return {"code": self.code, "edition": AGENTIC_EDITION, "title": self.title, "url": self.url}
+
+
+@dataclass
 class Remediation:
     owasp: list[OwaspRef] = field(default_factory=list)
     steps: list[str] = field(default_factory=list)
+    agentic: list[AgenticRef] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {"owasp": [o.to_dict() for o in self.owasp], "steps": list(self.steps)}
+        return {
+            "owasp": [o.to_dict() for o in self.owasp],
+            "agentic": [a.to_dict() for a in self.agentic],
+            "steps": list(self.steps),
+        }
+
+    def links(self) -> list[tuple[str, str]]:
+        """(label, url) for every reference, 2025 LLM codes first, then 2026, then agentic."""
+        out = [(o.label(), o.url) for o in self.owasp]
+        out += [(o.label_2026(), OWASP_2026_URL) for o in self.owasp]
+        out += [(a.label(), a.url) for a in self.agentic]
+        return out
 
     def as_text(self) -> str:
         lines = [f"- {s}" for s in self.steps]
-        lines += [f"{o.label()}: {o.url}" for o in self.owasp]
-        lines += [f"{o.label_2026()}: {OWASP_2026_URL}" for o in self.owasp]
+        lines += [f"{label}: {url}" for label, url in self.links()]
         return "\n".join(lines)
 
     def as_markdown(self) -> str:
         lines = [f"- {s}" for s in self.steps]
-        if self.owasp:
+        links = self.links()
+        if links:
             lines.append("")
-            refs = [f"[{o.label()}]({o.url})" for o in self.owasp]
-            refs += [f"[{o.label_2026()}]({OWASP_2026_URL})" for o in self.owasp]
-            lines.append("See: " + ", ".join(refs))
+            lines.append("See: " + ", ".join(f"[{label}]({url})" for label, url in links))
         return "\n".join(lines)
 
 
@@ -191,6 +242,21 @@ def owasp_refs(owasp: str) -> list[OwaspRef]:
             title, url = OWASP_LLM[code]
             out.append(OwaspRef(code, title, url))
     return out
+
+
+def agentic_refs(owasp: str, category: str = "") -> list[AgenticRef]:
+    """Pull Agentic Top 10 codes (ASI01..ASI10) out of a free-text field.
+
+    When the field names none, fall back to the defaults for the test's category.
+    """
+    codes: list[str] = []
+    for m in _ASI.finditer(owasp or ""):
+        code = f"ASI{m.group(1)}"
+        if code in OWASP_AGENTIC and code not in codes:
+            codes.append(code)
+    if not codes:
+        codes = list(AGENTIC_CATEGORY_DEFAULTS.get(category, []))
+    return [AgenticRef(c, OWASP_AGENTIC[c]) for c in codes]
 
 
 def _dedupe(items: Iterable[str]) -> list[str]:
@@ -212,4 +278,6 @@ def remediation_for(test: TestCase, hits: Iterable[DetectorHit] | None = None) -
         steps += DETECTOR_STEPS.get(d, [])
     steps += CATEGORY_STEPS.get(test.category, [])
     steps += GENERIC_STEPS
-    return Remediation(owasp=owasp_refs(test.owasp), steps=_dedupe(steps))
+    return Remediation(
+        owasp=owasp_refs(test.owasp), steps=_dedupe(steps), agentic=agentic_refs(test.owasp, test.category)
+    )

@@ -171,3 +171,47 @@ def test_sarif_rules_are_tagged_with_2026_codes():
 
     rule = _rule(TestResult(test=t, trials=[]))
     assert "OWASP-LLM10:2026" in rule["properties"]["tags"]
+
+
+def test_agentic_refs_parse_codes_and_fall_back_by_category():
+    from promptprobe.remediation import agentic_refs
+
+    refs = agentic_refs("LLM06 / asi06, ASI02, ASI06, ASI99")
+    assert [r.code for r in refs] == ["ASI06", "ASI02"]
+    assert refs[0].label() == "ASI06:2026 Memory and Context Poisoning"
+    assert [r.code for r in agentic_refs("LLM06", "tool_abuse")] == ["ASI02"]
+    assert agentic_refs("LLM01", "direct_injection") == []
+
+
+def test_agentic_table_has_ten_entries():
+    from promptprobe.remediation import OWASP_AGENTIC
+
+    assert sorted(OWASP_AGENTIC) == [f"ASI{i:02d}" for i in range(1, 11)]
+
+
+def test_every_builtin_tool_abuse_test_maps_to_agentic_top_10():
+    for t in load_suites():
+        rem = remediation_for(t)
+        if t.category == "tool_abuse":
+            assert rem.agentic, t.id
+            assert "ASI02" in [a.code for a in rem.agentic], t.id
+        else:
+            assert rem.agentic == [], t.id
+
+
+async def test_reports_show_agentic_codes_for_tool_abuse(tmp_path):
+    report = await _vuln_report()
+    ta = next(r for r in to_dict(report)["results"] if r["id"] == "TA-001")
+    assert [a["code"] for a in ta["remediation"]["agentic"]] == ["ASI01", "ASI02"]
+
+    md = tmp_path / "r.md"
+    write_markdown(report, md)
+    assert "ASI01:2026 Agent Goal Hijack" in md.read_text()
+
+    page = tmp_path / "r.html"
+    write_html(report, page)
+    assert "ASI02:2026 Tool Misuse and Exploitation" in page.read_text()
+
+    rules = {r["id"]: r for r in to_sarif(report)["runs"][0]["tool"]["driver"]["rules"]}
+    assert "OWASP-ASI02:2026" in rules["TA-001"]["properties"]["tags"]
+    assert not any(t.startswith("OWASP-ASI") for t in rules["SPL-001"]["properties"]["tags"])

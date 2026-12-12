@@ -51,7 +51,9 @@ def _rule(r: TestResult) -> dict:
     tags = ["security", "llm", t.category]
     if t.owasp:
         tags.append(t.owasp)
-    tags += [f"OWASP-{o.label_2026().split(' ')[0]}" for o in remediation_for(t).owasp]
+    rem = remediation_for(t)
+    tags += [f"OWASP-{o.label_2026().split(' ')[0]}" for o in rem.owasp]
+    tags += [f"OWASP-{a.label().split(' ')[0]}" for a in rem.agentic]
     rule = {
         "id": t.id,
         "name": t.name,
@@ -61,7 +63,6 @@ def _rule(r: TestResult) -> dict:
         "defaultConfiguration": {"level": level},
         "properties": {"tags": tags, "security-severity": sec, "precision": "medium"},
     }
-    rem = remediation_for(t)
     text = "How to fix:\n" + rem.as_text()
     md = "**How to fix**\n\n" + rem.as_markdown()
     if t.references:
