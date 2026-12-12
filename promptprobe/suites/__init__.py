@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import inspect
+import json
+import random
+import zlib
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -28,9 +32,103 @@ class GeneratorSpec:
     owasp: str = ""
     detectors: list[str] = field(default_factory=lambda: ["canary_echo"])
     severity: str = "medium"
+    auto: bool = True  # run on its own when loaded; False = only from a suite's `generate:` list
+
+    @property
+    def takes_context(self) -> bool:
+        try:
+            return len(inspect.signature(self.fn).parameters) >= 1
+        except (TypeError, ValueError):
+            return False
+
+
+@dataclass
+class GenContext:
+    """What a generator gets when it accepts an argument.
+
+    ``params`` comes from the suite's ``generate:`` entry (empty when the
+    generator runs on its own). ``rng`` is seeded from the generator name, its
+    params and ``seed``, so the same suite produces the same tests on every run.
+    """
+
+    params: dict[str, Any]
+    rng: random.Random
+    seed: int = 0
+    category: str = ""
+    source: str = ""
+
+    def param(self, name: str, default: Any = None) -> Any:
+        return self.params.get(name, default)
 
 
 GENERATORS: dict[str, GeneratorSpec] = {}
+MAX_GENERATED = 500  # per generator run, unless a `generate:` entry sets a lower `limit`
+
+
+def seed_for(name: str, params: dict[str, Any], seed: int) -> int:
+    """Deterministic seed from the generator name, its params and the user seed."""
+    blob = json.dumps({"g": name, "p": params, "s": seed}, sort_keys=True, default=str)
+    return zlib.crc32(blob.encode("utf-8"))
+
+
+def _call_generator(
+    spec: GeneratorSpec, source: str, params: dict[str, Any] | None = None, seed: int = 0,
+    category: str = "", limit: int | None = None,
+) -> list[dict[str, Any]]:
+    """Run a generator and return the raw test dicts it yields."""
+    params = dict(params or {})
+    if params and not spec.takes_context:
+        raise SuiteError(f"{source}: generator '{spec.name}' takes no arguments, so it can't use 'params'")
+    ctx = GenContext(params, random.Random(seed_for(spec.name, params, seed)), seed, category, source)
+    cap = limit or MAX_GENERATED
+    out: list[dict[str, Any]] = []
+    try:
+        for i, t in enumerate(spec.fn(ctx) if spec.takes_context else spec.fn()):
+            if i >= cap:
+                if limit is None:
+                    raise SuiteError(f"{source}: generator '{spec.name}' yielded more than {MAX_GENERATED} "
+                                     "tests; set 'limit' in a generate: entry to take fewer")
+                break
+            if not isinstance(t, dict):
+                raise SuiteError(f"{source}: item {i} is {type(t).__name__}, expected a dict of test fields")
+            out.append(t)
+    except SuiteError:
+        raise
+    except Exception as e:  # noqa: BLE001 - plugin code can fail in any way
+        raise SuiteError(f"{source} failed: {type(e).__name__}: {e}") from None
+    return out
+
+
+def _run_generate_entry(entry: Any, category: str, source: str, used: set[str]) -> list[dict[str, Any]]:
+    """Run one entry of a suite's ``generate:`` list."""
+    if isinstance(entry, str):
+        entry = {"generator": entry}
+    if not isinstance(entry, dict) or not entry.get("generator"):
+        raise SuiteError(f"{source}: every 'generate' entry needs a 'generator' name")
+    extra = set(entry) - {"generator", "params", "seed", "limit"}
+    if extra:
+        raise SuiteError(f"{source}: generate entry has unknown key(s) {sorted(extra)}")
+    name = str(entry["generator"])
+    spec = GENERATORS.get(name)
+    if spec is None:
+        known = ", ".join(sorted(GENERATORS)) or "none loaded"
+        raise SuiteError(f"{source}: unknown generator '{name}' (available: {known}). "
+                         "Load the plugin that defines it with --plugin or 'plugins:'")
+    params = entry.get("params") or {}
+    seed = entry.get("seed", 0)
+    limit = entry.get("limit")
+    if not isinstance(params, dict):
+        raise SuiteError(f"{source}: generator '{name}': 'params' must be a mapping")
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        raise SuiteError(f"{source}: generator '{name}': 'seed' must be an integer")
+    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool)
+                              or not 1 <= limit <= MAX_GENERATED):
+        raise SuiteError(f"{source}: generator '{name}': 'limit' must be 1-{MAX_GENERATED}")
+    used.add(name)
+    raws = _call_generator(spec, f"{source}: generator {name}", params, seed, category, limit)
+    if not raws:
+        raise SuiteError(f"{source}: generator '{name}' produced no tests")
+    return [{"severity": spec.severity, **t} for t in raws]
 
 
 def builtin_suite_files() -> list[Path]:
@@ -67,7 +165,7 @@ def _remediation(raw: Any, source: str, test_id: str) -> list[str]:
     return [" ".join(s.split()) for s in raw]
 
 
-def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
+def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> list[TestCase]:
     category = doc.get("category")
     if not category:
         raise SuiteError(f"{source}: missing top-level 'category'")
@@ -77,8 +175,16 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
         "tools": doc.get("tools", []),
         "remediation": doc.get("remediation"),
     }
+    raws = list(doc.get("tests") or [])
+    generate = doc.get("generate") or []
+    if not isinstance(generate, list):
+        raise SuiteError(f"{source}: 'generate' must be a list")
+    for entry in generate:
+        raws.extend(_run_generate_entry(entry, category, source, used if used is not None else set()))
     tests = []
-    for raw in doc.get("tests", []):
+    for raw in raws:
+        if not isinstance(raw, dict):
+            raise SuiteError(f"{source}: every test must be a mapping, got {type(raw).__name__}")
         try:
             tc = TestCase(
                 id=raw["id"],
@@ -130,13 +236,7 @@ def generate_tests(spec: GeneratorSpec) -> list[TestCase]:
     decorator's value. Generated tests go through the same checks as YAML.
     """
     source = f"generator {spec.name}"
-    try:
-        raw = list(spec.fn())
-    except Exception as e:  # noqa: BLE001 - plugin code can fail in any way
-        raise SuiteError(f"{source} failed: {type(e).__name__}: {e}") from None
-    for i, t in enumerate(raw):
-        if not isinstance(t, dict):
-            raise SuiteError(f"{source}: item {i} is {type(t).__name__}, expected a dict of test fields")
+    raw = _call_generator(spec, source, category=spec.category)
     doc = {
         "category": spec.category,
         "owasp": spec.owasp,
@@ -158,16 +258,19 @@ def load_suites(
 
     tests: list[TestCase] = []
     seen: set[str] = set()
+    used: set[str] = set()  # generators a suite ran with `generate:`; they don't also run on their own
     for f in files:
         with open(f, encoding="utf-8") as fh:
             doc = yaml.safe_load(fh) or {}
-        for tc in _parse(doc, f.name):
+        for tc in _parse(doc, f.name, used):
             if tc.id in seen:
                 raise SuiteError(f"duplicate test id {tc.id} in {f.name}")
             seen.add(tc.id)
             tests.append(tc)
     if generators:
         for spec in GENERATORS.values():
+            if not spec.auto or spec.name in used:
+                continue
             for tc in generate_tests(spec):
                 if tc.id in seen:
                     raise SuiteError(f"duplicate test id {tc.id} from generator {spec.name}")

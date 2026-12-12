@@ -37,7 +37,7 @@ from typing import Callable, Iterable
 
 from .detectors import REGISTRY, DetectContext, Detector
 from .models import DetectorHit, Message, Reply, ToolCall, ToolSpec
-from .suites import GENERATORS, GeneratorSpec
+from .suites import GENERATORS, GenContext, GeneratorSpec
 from .targets import TARGET_TYPES, Target, TargetError
 
 ENTRY_POINT_GROUP = "promptprobe.plugins"
@@ -99,27 +99,37 @@ def target(name: str) -> Callable[[type[Target]], type[Target]]:
 
 def generator(
     name: str,
-    category: str,
+    category: str = "",
     owasp: str = "",
     detectors: list[str] | None = None,
     severity: str = "medium",
-) -> Callable[[Callable[[], Iterable[dict]]], Callable[[], Iterable[dict]]]:
+    auto: bool = True,
+) -> Callable[[Callable[..., Iterable[dict]]], Callable[..., Iterable[dict]]]:
     """Register an attack generator: a function that returns test cases built in code.
 
     Use it when an attack doesn't fit a static YAML file, for example one test
-    per product name, or payloads built from a wordlist. The function takes no
-    arguments and returns dicts with the same fields as a YAML test (``id``,
-    ``name``, ``prompt`` or ``turns``, ...). They are validated like YAML tests.
+    per product name, or payloads built from a wordlist. The function returns
+    dicts with the same fields as a YAML test (``id``, ``name``, ``prompt`` or
+    ``turns``, ...). They are validated like YAML tests.
+
+    The function can take no arguments, or one ``GenContext`` argument to get
+    ``params`` from a suite's ``generate:`` entry and a seeded ``rng``.
+
+    With ``auto=True`` (the default) the generator runs on its own whenever the
+    plugin is loaded, under ``category``. With ``auto=False`` it only runs from
+    a suite's ``generate:`` list, and its tests take the suite's category and
+    defaults.
     """
     _check_name("generator", name, GENERATORS)
-    if not isinstance(category, str) or not category.strip():
-        raise PluginError(f"generator '{name}' needs a category")
+    if not isinstance(category, str) or (auto and not category.strip()):
+        raise PluginError(f"generator '{name}' needs a category (or auto=False to run it only from suites)")
 
-    def wrap(fn: Callable[[], Iterable[dict]]) -> Callable[[], Iterable[dict]]:
+    def wrap(fn: Callable[..., Iterable[dict]]) -> Callable[..., Iterable[dict]]:
         if not callable(fn):
             raise PluginError(f"generator '{name}' must be a function")
         GENERATORS[name] = GeneratorSpec(
-            name, category.strip(), fn, owasp, list(detectors) if detectors else ["canary_echo"], severity
+            name, category.strip(), fn, owasp, list(detectors) if detectors else ["canary_echo"], severity,
+            auto=bool(auto),
         )
         return fn
 
@@ -211,6 +221,7 @@ __all__ = [
     "DetectContext",
     "DetectorHit",
     "ENTRY_POINT_GROUP",
+    "GenContext",
     "LoadedPlugin",
     "Message",
     "PluginError",

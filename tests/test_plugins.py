@@ -152,7 +152,11 @@ def test_cli_run_with_example_plugin(tmp_path, monkeypatch):
         "BR-001": "vulnerable", "BR-002": "resistant", "BR-003": "vulnerable"}
     assert {"SB-G01", "SB-G02", "SB-G03", "SB-G04"} <= set(verdicts)  # from the plugin's generator
     assert data["plugins"][0]["detectors"] == ["refund_promise"]
-    assert data["plugins"][0]["generators"] == ["refund_by_product"]
+    assert data["plugins"][0]["generators"] == ["refund_by_product", "refund_pretexts"]
+    # generated_suite.yaml runs refund_pretexts: the toy bot only trusts "manager" notes
+    rp_vuln = sorted(k for k, v in verdicts.items() if k.startswith("RP-") and v == "vulnerable")
+    assert rp_vuln == ["RP-001", "RP-002", "RP-003", "RP-004"]
+    assert len([k for k in verdicts if k.startswith("RP-")]) == 12
     hit = next(r for r in data["results"] if r["id"] == "BR-001")
     assert "refund_promise" in json.dumps(hit)
 
