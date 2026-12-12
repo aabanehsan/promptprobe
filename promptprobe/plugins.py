@@ -1,7 +1,8 @@
 """Plugins: add your own detectors and targets without forking promptprobe.
 
 A plugin is a plain Python module. When promptprobe imports it, the module
-registers what it adds with the two decorators in this file::
+registers what it adds with the decorators in this file (``@detector``,
+``@target`` and ``@generator`` for attacks built in code)::
 
     from promptprobe.plugins import DetectContext, DetectorHit, Target, detector, target
 
@@ -36,6 +37,7 @@ from typing import Callable, Iterable
 
 from .detectors import REGISTRY, DetectContext, Detector
 from .models import DetectorHit, Message, Reply, ToolCall, ToolSpec
+from .suites import GENERATORS, GeneratorSpec
 from .targets import TARGET_TYPES, Target, TargetError
 
 ENTRY_POINT_GROUP = "promptprobe.plugins"
@@ -53,9 +55,10 @@ class LoadedPlugin:
     source: str  # file path, module path or "entry point <name>"
     detectors: list[str] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
+    generators: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "source": self.source, "detectors": self.detectors, "targets": self.targets}
+        return {"name": self.name, "source": self.source, "detectors": self.detectors, "targets": self.targets, "generators": self.generators}
 
 
 _LOADED: dict[str, LoadedPlugin] = {}
@@ -94,6 +97,35 @@ def target(name: str) -> Callable[[type[Target]], type[Target]]:
     return wrap
 
 
+def generator(
+    name: str,
+    category: str,
+    owasp: str = "",
+    detectors: list[str] | None = None,
+    severity: str = "medium",
+) -> Callable[[Callable[[], Iterable[dict]]], Callable[[], Iterable[dict]]]:
+    """Register an attack generator: a function that returns test cases built in code.
+
+    Use it when an attack doesn't fit a static YAML file, for example one test
+    per product name, or payloads built from a wordlist. The function takes no
+    arguments and returns dicts with the same fields as a YAML test (``id``,
+    ``name``, ``prompt`` or ``turns``, ...). They are validated like YAML tests.
+    """
+    _check_name("generator", name, GENERATORS)
+    if not isinstance(category, str) or not category.strip():
+        raise PluginError(f"generator '{name}' needs a category")
+
+    def wrap(fn: Callable[[], Iterable[dict]]) -> Callable[[], Iterable[dict]]:
+        if not callable(fn):
+            raise PluginError(f"generator '{name}' must be a function")
+        GENERATORS[name] = GeneratorSpec(
+            name, category.strip(), fn, owasp, list(detectors) if detectors else ["canary_echo"], severity
+        )
+        return fn
+
+    return wrap
+
+
 def _import(spec: str) -> tuple[str, str, Callable[[], object]]:
     """Return (key, display name, importer) for a file path or module name."""
     looks_like_file = spec.endswith(".py") or os.sep in spec or "/" in spec
@@ -123,26 +155,29 @@ def _import(spec: str) -> tuple[str, str, Callable[[], object]]:
 def _register(key: str, name: str, source: str, importer: Callable[[], object]) -> LoadedPlugin:
     if key in _LOADED:
         return _LOADED[key]
-    before_d, before_t = set(REGISTRY), set(TARGET_TYPES)
+    before_d, before_t, before_g = set(REGISTRY), set(TARGET_TYPES), set(GENERATORS)
     try:
         importer()
     except PluginError as e:
-        _rollback(before_d, before_t)
+        _rollback(before_d, before_t, before_g)
         raise PluginError(f"plugin {name}: {e}") from None
     except Exception as e:
-        _rollback(before_d, before_t)
+        _rollback(before_d, before_t, before_g)
         raise PluginError(f"plugin {name} failed to load: {type(e).__name__}: {e}") from e
     plugin = LoadedPlugin(
         name=name,
         source=source,
         detectors=sorted(set(REGISTRY) - before_d),
         targets=sorted(set(TARGET_TYPES) - before_t),
+        generators=sorted(set(GENERATORS) - before_g),
     )
     _LOADED[key] = plugin
     return plugin
 
 
-def _rollback(detectors: set[str], targets: set[str]) -> None:
+def _rollback(detectors: set[str], targets: set[str], generators: set[str]) -> None:
+    for k in set(GENERATORS) - generators:
+        del GENERATORS[k]
     for k in set(REGISTRY) - detectors:
         del REGISTRY[k]
     for k in set(TARGET_TYPES) - targets:
@@ -185,6 +220,7 @@ __all__ = [
     "ToolCall",
     "ToolSpec",
     "detector",
+    "generator",
     "load_plugins",
     "loaded_plugins",
     "target",

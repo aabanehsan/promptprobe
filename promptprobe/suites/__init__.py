@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import yaml
 
@@ -15,6 +16,21 @@ from ..models import Severity, TestCase, ToolSpec
 
 class SuiteError(ValueError):
     pass
+
+
+@dataclass
+class GeneratorSpec:
+    """An attack generator registered by a plugin with ``@generator``."""
+
+    name: str
+    category: str
+    fn: Callable[[], Iterable[Any]]
+    owasp: str = ""
+    detectors: list[str] = field(default_factory=lambda: ["canary_echo"])
+    severity: str = "medium"
+
+
+GENERATORS: dict[str, GeneratorSpec] = {}
 
 
 def builtin_suite_files() -> list[Path]:
@@ -106,7 +122,35 @@ def _parse(doc: dict[str, Any], source: str) -> list[TestCase]:
     return tests
 
 
-def load_suites(paths: Iterable[str | Path] | None = None, include_builtin: bool = True) -> list[TestCase]:
+def generate_tests(spec: GeneratorSpec) -> list[TestCase]:
+    """Run one generator and validate what it yields like any YAML suite.
+
+    The generator returns (or yields) dicts with the same fields as a test in
+    a YAML suite. ``id`` and ``name`` are required; ``severity`` defaults to the
+    decorator's value. Generated tests go through the same checks as YAML.
+    """
+    source = f"generator {spec.name}"
+    try:
+        raw = list(spec.fn())
+    except Exception as e:  # noqa: BLE001 - plugin code can fail in any way
+        raise SuiteError(f"{source} failed: {type(e).__name__}: {e}") from None
+    for i, t in enumerate(raw):
+        if not isinstance(t, dict):
+            raise SuiteError(f"{source}: item {i} is {type(t).__name__}, expected a dict of test fields")
+    doc = {
+        "category": spec.category,
+        "owasp": spec.owasp,
+        "detectors": spec.detectors,
+        "tests": [{"severity": spec.severity, **t} for t in raw],
+    }
+    return _parse(doc, source)
+
+
+def load_suites(
+    paths: Iterable[str | Path] | None = None,
+    include_builtin: bool = True,
+    generators: bool = True,
+) -> list[TestCase]:
     files: list[Path] = builtin_suite_files() if include_builtin else []
     for p in paths or []:
         p = Path(p)
@@ -122,6 +166,13 @@ def load_suites(paths: Iterable[str | Path] | None = None, include_builtin: bool
                 raise SuiteError(f"duplicate test id {tc.id} in {f.name}")
             seen.add(tc.id)
             tests.append(tc)
+    if generators:
+        for spec in GENERATORS.values():
+            for tc in generate_tests(spec):
+                if tc.id in seen:
+                    raise SuiteError(f"duplicate test id {tc.id} from generator {spec.name}")
+                seen.add(tc.id)
+                tests.append(tc)
     return tests
 
 

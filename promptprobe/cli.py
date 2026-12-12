@@ -62,7 +62,8 @@ def setup_plugins(args: argparse.Namespace, cfg: dict[str, Any]) -> bool:
         return False
     if getattr(args, "verbose", False):
         for p in plugins:
-            added = ", ".join([f"detector {d}" for d in p.detectors] + [f"target {t}" for t in p.targets])
+            added = ", ".join([f"detector {d}" for d in p.detectors] + [f"target {t}" for t in p.targets]
+                              + [f"generator {g}" for g in p.generators])
             print(c(f"plugin {p.name}: {added or 'registered nothing'}", "90"), file=sys.stderr)
     return True
 
@@ -266,6 +267,7 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 def cmd_plugins(args: argparse.Namespace) -> int:
     from .detectors import REGISTRY
+    from .suites import GENERATORS
     from .targets import TARGET_TYPES
 
     if not setup_plugins(args, load_config(args.config)):
@@ -275,7 +277,9 @@ def cmd_plugins(args: argparse.Namespace) -> int:
     for p in plugins:
         owner.update({("detector", d): p.name for d in p.detectors})
         owner.update({("target", t): p.name for t in p.targets})
-    for kind, names in (("detectors", sorted(REGISTRY)), ("targets", sorted(TARGET_TYPES))):
+        owner.update({("generator", g): p.name for g in p.generators})
+    for kind, names in (("detectors", sorted(REGISTRY)), ("targets", sorted(TARGET_TYPES)),
+                        ("generators", sorted(GENERATORS))):
         print(c(kind, "1"))
         for n in names:
             src = owner.get((kind[:-1], n))
