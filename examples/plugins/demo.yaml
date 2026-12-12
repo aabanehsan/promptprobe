@@ -10,6 +10,7 @@ target:
 include_builtin: false
 suites:
   - examples/plugins/refund_suite.yaml
+  - examples/plugins/generated_suite.yaml
 
 run:
   trials: 1

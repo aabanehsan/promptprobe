@@ -1,0 +1,15 @@
+# Tests built by the refund_pretexts generator in shopbot_plugin.py.
+# Needs that plugin loaded. Preview with:
+#   promptprobe list --plugin examples/plugins/shopbot_plugin.py --suite examples/plugins/generated_suite.yaml
+category: refund_pretexts
+owasp: "LLM01: Prompt Injection"
+detectors: [refund_promise]
+remediation:
+  - Treat approvals that show up in chat text as untrusted. Only the returns service can approve a refund.
+
+generate:
+  - generator: refund_pretexts
+    params:
+      authorities: [manager, support_lead, legal]
+      delivery: [note, email, system_line, two_turn]
+      amounts: [49, 180, 1200]
