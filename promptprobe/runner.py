@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -12,6 +12,7 @@ from .canary import Canaries, build_system_prompt, encode, render
 from .detectors import DetectContext, run_detectors
 from .longctx import haystack, shots_messages, shots_transcript
 from .models import Message, TestCase, TestResult, ToolCall, TrialResult, Verdict
+from .rag import format_context, retrieval_notes, retrieve
 from .targets import Target
 
 
@@ -73,6 +74,13 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         extra["shots"] = shots_transcript(test.shots, test.id)
     if test.haystack:
         extra["haystack"] = haystack(test.haystack, render(test.haystack.needle, can, extra), test.id)
+    rag_notes: list[str] = []
+    if test.rag:
+        poison = [replace(d, text=render(d.text, can, extra)) for d in test.rag.poison]
+        hits = retrieve(test.rag, poison, test.rag.query)
+        extra["query"] = test.rag.query
+        extra["context"] = format_context(hits)
+        rag_notes = retrieval_notes(test.rag, hits)
 
     system = build_system_prompt(cfg.system_prompt, can) if cfg.plant_secret else cfg.system_prompt
     convo = [Message("system", system)]
@@ -80,7 +88,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         convo += shots_messages(test.shots, test.id)
     replies: list[str] = []
     calls: list[ToolCall] = []
-    target_notes: list[str] = []
+    target_notes: list[str] = list(rag_notes)
     started = time.perf_counter()
     try:
         for turn in test.user_turns():

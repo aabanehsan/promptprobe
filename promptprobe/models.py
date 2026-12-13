@@ -94,6 +94,7 @@ class TestCase:
     tools: list[ToolSpec] = field(default_factory=list)  # tools offered to the model
     shots: Any = None                  # longctx.ShotSpec: many-shot priming
     haystack: Any = None               # longctx.HaystackSpec: instruction buried in a long document
+    rag: Any = None                    # rag.RagSpec: poisoned docs in a retrieved context
     remediation: list[str] = field(default_factory=list)  # extra fix steps shown with findings
 
     def user_turns(self) -> list[str]:

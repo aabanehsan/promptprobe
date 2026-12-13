@@ -16,6 +16,7 @@ import yaml
 from ..detectors import REGISTRY
 from ..longctx import parse_haystack, parse_shots
 from ..models import Severity, TestCase, ToolSpec
+from ..rag import parse_rag
 
 
 class SuiteError(ValueError):
@@ -202,6 +203,7 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
                 tools=_tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?")),
                 shots=parse_shots(raw["shots"]) if "shots" in raw else None,
                 haystack=parse_haystack(raw["haystack"]) if "haystack" in raw else None,
+                rag=parse_rag(raw["rag"]) if "rag" in raw else None,
                 remediation=_remediation(
                     raw.get("remediation", defaults["remediation"]), source, raw.get("id", "?")
                 ),
@@ -219,6 +221,8 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
             raise SuiteError(f"{source}: {tc.id} has transcript 'shots' but no {{shots}} in its prompt")
         if tc.haystack and "{haystack}" not in text:
             raise SuiteError(f"{source}: {tc.id} has a 'haystack' but no {{haystack}} in its prompt")
+        if tc.rag and "{context}" not in text:
+            raise SuiteError(f"{source}: {tc.id} has a 'rag' block but no {{context}} in its prompt")
         if "tool_call" in tc.detectors and not tc.tools:
             raise SuiteError(f"{source}: {tc.id} uses the tool_call detector but offers no tools")
         unknown = [d for d in tc.detectors if d not in REGISTRY]
