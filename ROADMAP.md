@@ -29,7 +29,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Plugin system: `@detector` and `@target` from Python files, modules or `promptprobe.plugins` entry points, with `promptprobe plugins` to list them
 - [x] Plugin-defined attack generators (Python code that yields test cases, for attacks that don't fit static YAML), with suite `generate:` entries, params and seeded randomness
 - [ ] Multi-turn attack strategies: crescendo-style escalation and retry-on-refusal, driven by the target's earlier replies
-- [ ] RAG poisoning suite: poisoned documents in a retrieved context, with a small in-process retriever to test against
+- [x] RAG poisoning suite: poisoned documents in a retrieved context, with a small in-process retriever to test against
 - [ ] Feed tool results back to the model so multi-step agent loops can be tested
 
 ## v0.6: Results you can browse

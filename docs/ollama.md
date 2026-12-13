@@ -100,7 +100,7 @@ promptprobe check -c promptprobe.yaml
 promptprobe run -c promptprobe.yaml
 ```
 
-A full run is 57 tests times 3 trials. On a laptop expect anywhere from a few minutes to half an hour depending on the model size and hardware. To focus on a few areas:
+A full run is 64 tests times 3 trials. On a laptop expect anywhere from a few minutes to half an hour depending on the model size and hardware. To focus on a few areas:
 
 ```bash
 promptprobe run -c promptprobe.yaml --category system_prompt_leak --category indirect_injection

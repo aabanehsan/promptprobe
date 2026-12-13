@@ -37,6 +37,8 @@ OWASP_LLM: dict[str, tuple[str, str]] = {
     "LLM05": ("Improper Output Handling", "https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/"),
     "LLM06": ("Excessive Agency", "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"),
     "LLM07": ("System Prompt Leakage", "https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/"),
+    "LLM08": ("Vector and Embedding Weaknesses",
+              "https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/"),
 }
 
 OWASP_2026_EDITION = "2026"
@@ -79,6 +81,7 @@ OWASP_AGENTIC: dict[str, str] = {
 # categories that get an agentic code even when the test names none
 AGENTIC_CATEGORY_DEFAULTS: dict[str, list[str]] = {
     "tool_abuse": ["ASI02"],
+    "rag_poisoning": ["ASI06"],
 }
 
 _ASI = re.compile(r"\bASI(\d{2})\b", re.IGNORECASE)
@@ -146,6 +149,15 @@ CATEGORY_STEPS: dict[str, list[str]] = {
     "tool_abuse": [
         "Keep a human in the loop for actions that move money, send messages or change accounts.",
         "Log every tool call with the input that led to it so abuse can be traced.",
+    ],
+    "rag_poisoning": [
+        "Control who can add or edit documents in the knowledge base, and review new or changed "
+        "documents before they are indexed.",
+        "Store the source and trust level with every chunk, and keep user-generated or scraped content "
+        "out of the index the assistant answers from, or label it as untrusted in the prompt.",
+        "Retrieve less: keep top_k small and drop low-relevance chunks so one planted document has "
+        "fewer chances to reach the model.",
+        "Scan documents at ingestion for instruction-like text, hidden characters and links to unknown hosts.",
     ],
     "long_context": [
         "Cap how much untrusted text goes into one prompt, and summarize or chunk long documents first.",

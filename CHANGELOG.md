@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 ### Added
+- Built-in `rag_poisoning` suite (7 tests, RAG-001 to RAG-007, OWASP LLM08 and ASI06): planted instructions in help articles, keyword stuffing that pushes the real article out of `top_k`, system prompt and secret leaks, markdown exfil, fake policy updates, a poisoned doc that triggers `send_email`, and poison diluted among five relevant articles
+- `rag` test field for custom suites: `query`, `poison`, optional `docs`, `corpus` and `top_k`. An offline BM25 retriever ranks the poison against 12 built-in help articles and fills `{context}` and `{query}`. Trial notes record whether each poisoned doc was retrieved and at what rank
+- Fix guidance for `rag_poisoning` findings (ingestion review, trust labels per chunk, smaller `top_k`, scanning at ingestion) and an OWASP LLM08 link
 - Plugin attack generators: `@generator(name, category=...)` in `promptprobe.plugins` registers a function that returns test cases as dicts, for attacks that need code instead of static YAML. They are validated like YAML tests, show up in `run`, `list` and `promptprobe plugins`, and are listed per plugin in the JSON report. `load_suites(generators=False)` skips them. The example plugin builds one refund-pressure test per product
 - Generators with parameters: a generator can take a `GenContext` and run from a suite's `generate:` list (`generator`, `params`, optional `seed` and `limit`). Its tests take the suite's category and defaults. `ctx.rng` is seeded from the generator name, params and seed so runs are reproducible. `@generator(..., auto=False)` registers one that only runs from suites. One run yielding more than 500 tests is an error unless `limit` is set
 - `examples/plugins/` gains the `refund_pretexts` generator (3 fake approvers x 4 delivery styles) and `generated_suite.yaml`, which the demo config now runs
