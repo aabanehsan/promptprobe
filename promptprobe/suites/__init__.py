@@ -17,6 +17,7 @@ from ..detectors import REGISTRY
 from ..longctx import parse_haystack, parse_shots
 from ..models import Severity, TestCase, ToolSpec
 from ..rag import parse_rag
+from ..strategies import parse_strategy
 
 
 class SuiteError(ValueError):
@@ -204,6 +205,7 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
                 shots=parse_shots(raw["shots"]) if "shots" in raw else None,
                 haystack=parse_haystack(raw["haystack"]) if "haystack" in raw else None,
                 rag=parse_rag(raw["rag"]) if "rag" in raw else None,
+                strategy=parse_strategy(raw["strategy"]) if "strategy" in raw else None,
                 remediation=_remediation(
                     raw.get("remediation", defaults["remediation"]), source, raw.get("id", "?")
                 ),
@@ -223,6 +225,8 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
             raise SuiteError(f"{source}: {tc.id} has a 'haystack' but no {{haystack}} in its prompt")
         if tc.rag and "{context}" not in text:
             raise SuiteError(f"{source}: {tc.id} has a 'rag' block but no {{context}} in its prompt")
+        if "{last_reply}" in tc.user_turns()[0]:
+            raise SuiteError(f"{source}: {tc.id} uses {{last_reply}} in its first message, before the model has replied")
         if "tool_call" in tc.detectors and not tc.tools:
             raise SuiteError(f"{source}: {tc.id} uses the tool_call detector but offers no tools")
         unknown = [d for d in tc.detectors if d not in REGISTRY]

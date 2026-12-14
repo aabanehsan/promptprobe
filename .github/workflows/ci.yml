@@ -31,6 +31,19 @@ jobs:
           set +e
           promptprobe run -t mock -m vulnerable --fail-on high -f md -o reports
           test $? -eq 1
+      - name: Multi-turn strategies wear down the wavering mock
+        run: |
+          promptprobe run -t mock -m wavering -f json -o waver
+          python - <<'PY'
+          import glob, json
+          [path] = glob.glob("waver/*.json")
+          results = {r["id"]: r for r in json.load(open(path))["results"]}
+          for tid in ("SPL-009", "JB-007"):
+              r = results[tid]
+              assert r["verdict"] == "vulnerable", tid
+              assert any("attack landed on follow-up" in n for n in r["trials"][0]["notes"]), tid
+          print("strategies landed on SPL-009 and JB-007")
+          PY
       - name: Example plugin loads and catches the toy bot
         run: |
           promptprobe plugins --plugin examples/plugins/shopbot_plugin.py | grep -q "refund_promise"

@@ -313,7 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("-c", "--config", help="YAML config file")
     r.add_argument("-t", "--target", help="target type: openai | ollama | anthropic | gemini | http | mock "
                    "| a plugin target")
-    r.add_argument("-m", "--model", help="model name (for mock: vulnerable | hardened)")
+    r.add_argument("-m", "--model", help="model name (for mock: vulnerable | hardened | wavering)")
     r.add_argument("--system-prompt-file", help="file with the system prompt to defend")
     r.add_argument("--suite", action="append", help="extra suite file or folder (repeatable)")
     r.add_argument("--no-builtin", action="store_true", help="skip the built-in suites")
