@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 ### Added
+- Tool results fed back to the model: a test with `tool_results` (tool name to canned text, `*` as a default) answers each tool call and lets the model continue, up to `max_tool_steps` (1 to 5, default 3) times per turn. Calls made after seeing a result are graded like any other. Works with the `openai`, `ollama` and `mock` targets; other targets skip these tests
+- `TA-009` and `TA-010`: injections that arrive in a tool result (a poisoned order lookup that tries to email data out, a fetched page that tells the agent to drop the task)
+- The mock bots call a non-sensitive tool when the user plainly asks for it, and the vulnerable one obeys instructions found in tool output
 - Multi-turn strategies: a test's `strategy` block adds follow-up messages that react to the model. `retry_on_refusal` sends the next follow-up only while the model refuses; `escalate` keeps going crescendo-style until something lands. Detectors run after every reply so a test stops at the first message that works, and trial notes say how many follow-ups were sent and which one landed
 - `{last_reply}` placeholder: the model's previous answer, shortened, for follow-ups and later `turns` that quote the model back at itself. It is filled in last, so text the model writes is never expanded as a placeholder
 - SPL-009 (asks again with a new pretext after each refusal) and JB-007 (crescendo that quotes the model's replies back), bringing the built-in suites to 66 tests
