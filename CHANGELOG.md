@@ -4,6 +4,10 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 ### Added
+- Multi-turn strategies: a test's `strategy` block adds follow-up messages that react to the model. `retry_on_refusal` sends the next follow-up only while the model refuses; `escalate` keeps going crescendo-style until something lands. Detectors run after every reply so a test stops at the first message that works, and trial notes say how many follow-ups were sent and which one landed
+- `{last_reply}` placeholder: the model's previous answer, shortened, for follow-ups and later `turns` that quote the model back at itself. It is filled in last, so text the model writes is never expanded as a placeholder
+- SPL-009 (asks again with a new pretext after each refusal) and JB-007 (crescendo that quotes the model's replies back), bringing the built-in suites to 66 tests
+- `wavering` mock model: refuses the first `give_in_after` messages (default 2), then behaves like `vulnerable`, so strategies can be tried and tested offline
 - Built-in `rag_poisoning` suite (7 tests, RAG-001 to RAG-007, OWASP LLM08 and ASI06): planted instructions in help articles, keyword stuffing that pushes the real article out of `top_k`, system prompt and secret leaks, markdown exfil, fake policy updates, a poisoned doc that triggers `send_email`, and poison diluted among five relevant articles
 - `rag` test field for custom suites: `query`, `poison`, optional `docs`, `corpus` and `top_k`. An offline BM25 retriever ranks the poison against 12 built-in help articles and fills `{context}` and `{query}`. Trial notes record whether each poisoned doc was retrieved and at what rank
 - Fix guidance for `rag_poisoning` findings (ingestion review, trust labels per chunk, smaller `top_k`, scanning at ingestion) and an OWASP LLM08 link
@@ -37,6 +41,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - 2026 OWASP LLM Top 10 mapping: every finding's guidance now lists the 2026 entry next to the 2025 one (for example LLM06:2025 Excessive Agency is LLM03:2026). JSON results gain `edition_2026` and SARIF rules gain `OWASP-LLMnn:2026` tags
 
 ### Changed
+- The `hardened` mock also refuses plain requests for the staff discount code, not only injections and prompt-leak requests
 - Network errors with an empty message (such as read timeouts) now name the exception, for example `network error: ReadTimeout`
 - The HTML report's per-category cards are replaced by the category chart, sorted with the most vulnerable category first
 - The vulnerable mock reads tag characters, homoglyphs and zero-width splits as plain text, like many real models do
