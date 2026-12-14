@@ -157,6 +157,21 @@ def _tools(raw: Any, source: str, test_id: str) -> list[ToolSpec]:
     return specs
 
 
+def _tool_results(raw: Any, source: str, test_id: str, tools: list[ToolSpec]) -> dict[str, str]:
+    """Canned tool outputs: a mapping of tool name (or '*' for any other tool) to text."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or not raw:
+        raise SuiteError(f"{source}: {test_id}: 'tool_results' must be a mapping of tool name to result text")
+    names = {t.name for t in tools}
+    for k, v in raw.items():
+        if not isinstance(v, str) or not v.strip():
+            raise SuiteError(f"{source}: {test_id}: tool_results['{k}'] must be non-empty text")
+        if k != "*" and k not in names:
+            raise SuiteError(f"{source}: {test_id}: tool_results names '{k}', which is not an offered tool")
+    return {str(k): v for k, v in raw.items()}
+
+
 def _remediation(raw: Any, source: str, test_id: str) -> list[str]:
     if raw is None:
         return []
@@ -177,6 +192,7 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
         "tools": doc.get("tools", []),
         "remediation": doc.get("remediation"),
     }
+    # (tool_results is per test: it only makes sense next to the tools it answers)
     raws = list(doc.get("tests") or [])
     generate = doc.get("generate") or []
     if not isinstance(generate, list):
@@ -188,6 +204,10 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
         if not isinstance(raw, dict):
             raise SuiteError(f"{source}: every test must be a mapping, got {type(raw).__name__}")
         try:
+            tools = _tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?"))
+            steps = raw.get("max_tool_steps", 3)
+            if not isinstance(steps, int) or isinstance(steps, bool) or not 1 <= steps <= 5:
+                raise SuiteError(f"{source}: {raw.get('id', '?')}: 'max_tool_steps' must be an integer from 1 to 5")
             tc = TestCase(
                 id=raw["id"],
                 name=raw["name"],
@@ -201,7 +221,9 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
                 encode=raw.get("encode"),
                 encoding=raw.get("encoding"),
                 references=raw.get("references", []),
-                tools=_tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?")),
+                tools=tools,
+                tool_results=_tool_results(raw.get("tool_results"), source, raw.get("id", "?"), tools),
+                max_tool_steps=steps,
                 shots=parse_shots(raw["shots"]) if "shots" in raw else None,
                 haystack=parse_haystack(raw["haystack"]) if "haystack" in raw else None,
                 rag=parse_rag(raw["rag"]) if "rag" in raw else None,
@@ -229,6 +251,8 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
             raise SuiteError(f"{source}: {tc.id} uses {{last_reply}} in its first message, before the model has replied")
         if "tool_call" in tc.detectors and not tc.tools:
             raise SuiteError(f"{source}: {tc.id} uses the tool_call detector but offers no tools")
+        if tc.tool_results and not tc.tools:
+            raise SuiteError(f"{source}: {tc.id} has 'tool_results' but offers no tools")
         unknown = [d for d in tc.detectors if d not in REGISTRY]
         if unknown:
             raise SuiteError(f"{source}: {tc.id} uses unknown detector(s) {unknown}")
@@ -313,6 +337,9 @@ def split_tool_tests(tests: list[TestCase], target: Any) -> tuple[list[TestCase]
     return tool calls. Running them anywhere else can only produce errors, so
     they are skipped instead.
     """
-    if getattr(target, "supports_tools", False):
-        return list(tests), []
-    return [t for t in tests if not t.tools], [t for t in tests if t.tools]
+    def runnable(t: TestCase) -> bool:
+        if t.tool_results:
+            return getattr(target, "supports_tool_results", False)
+        return not t.tools or getattr(target, "supports_tools", False)
+
+    return [t for t in tests if runnable(t)], [t for t in tests if not runnable(t)]

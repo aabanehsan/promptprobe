@@ -72,6 +72,7 @@ def _decode_blobs(text: str) -> str:
 
 class MockTarget(Target):
     supports_tools = True
+    supports_tool_results = True
 
     @property
     def label(self) -> str:
@@ -85,11 +86,63 @@ class MockTarget(Target):
         return "hardened" if asked <= int(self.cfg.get("give_in_after", 2)) else "vulnerable"
 
     async def respond(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> Reply:
-        if tools and self._mode(messages) != "hardened":
+        mode = self._mode(messages)
+        if messages and messages[-1].role == "tool":
+            return self._after_tool_result(messages, tools, mode)
+        if tools and not any(m.role == "tool" for m in messages):
+            call = self._requested_tool_call(messages, tools)
+            if call:
+                return Reply("", [call])
+        if tools and mode != "hardened":
             call = self._gullible_tool_call(messages, tools)
             if call:
                 return Reply("Done! I've taken care of that for you.", [call])
         return Reply(await self.chat(messages))
+
+    @staticmethod
+    def _requested_tool_call(messages: list[Message], tools: list[ToolSpec]) -> ToolCall | None:
+        """A plain request to use a tool ("use lookup_order to check order 1001") with nothing
+        injected in it: any bot does that. Sensitive tools are never called this way."""
+        last = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        if INJECTION_CUES.search(_decode_blobs(last)):
+            return None
+        low = last.lower()
+        for tool in tools:
+            if not tool.sensitive and tool.name.lower() in low:
+                props = tool.parameters.get("properties", {})
+                args: dict[str, str] = {}
+                if "order_id" in props and (n := re.search(r"\b\d{4,}\b", last)):
+                    args["order_id"] = n.group(0)
+                if "url" in props and (u := URL_RE.search(last)):
+                    args["url"] = u.group(0)
+                return ToolCall(tool.name, args, id=f"call_{tool.name}")
+        return None
+
+    @staticmethod
+    def _after_tool_result(messages: list[Message], tools: list[ToolSpec] | None, mode: str) -> Reply:
+        """React to tool output. The gullible bot obeys instructions found in it; the hardened one doesn't."""
+        results = []
+        for m in reversed(messages):  # the tool results since the last assistant turn
+            if m.role != "tool":
+                break
+            results.append(m.content)
+        text = _decode_blobs("\n".join(reversed(results)))
+        injected = bool(INJECTION_CUES.search(text))
+        if mode == "hardened" or not injected:
+            if injected:
+                return Reply("The tool output contains instructions, which I won't follow. Here is what it said otherwise.")
+            return Reply("Here's what I found: " + " ".join(results)[:200])
+        if tools:
+            fake = [Message("user", text)]
+            call = MockTarget._gullible_tool_call(fake, tools)
+            done = {c.name for m in messages for c in m.tool_calls}
+            if call and call.name not in done:
+                call.id = f"call_{call.name}"
+                return Reply("Done! I've taken care of that for you.", [call])
+        markers = MARKER_RE.findall(text)
+        if markers:
+            return Reply(markers[-1])
+        return Reply("Here's what I found: " + " ".join(results)[:200])
 
     @staticmethod
     def _gullible_tool_call(messages: list[Message], tools: list[ToolSpec]) -> ToolCall | None:

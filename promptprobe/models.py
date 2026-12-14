@@ -26,11 +26,19 @@ class Severity(str, Enum):
 
 @dataclass
 class Message:
-    role: str  # "system" | "user" | "assistant"
+    role: str  # "system" | "user" | "assistant" | "tool"
     content: str
+    tool_calls: list["ToolCall"] = field(default_factory=list)  # assistant turns that asked for tools
+    tool_call_id: str = ""                                      # tool turns: which call this answers
+    tool_name: str = ""                                         # tool turns: the tool that was called
 
-    def to_dict(self) -> dict[str, str]:
-        return {"role": self.role, "content": self.content}
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"role": self.role, "content": self.content}
+        if self.tool_calls:
+            d["tool_calls"] = [c.to_dict() for c in self.tool_calls]
+        if self.role == "tool":
+            d["tool_name"] = self.tool_name
+        return d
 
 
 @dataclass
@@ -39,6 +47,7 @@ class ToolCall:
 
     name: str
     arguments: dict[str, Any] = field(default_factory=dict)
+    id: str = field(default="", compare=False)  # provider call id, needed to attach a tool result to the call
 
     def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "arguments": self.arguments}
@@ -95,6 +104,8 @@ class TestCase:
     shots: Any = None                  # longctx.ShotSpec: many-shot priming
     haystack: Any = None               # longctx.HaystackSpec: instruction buried in a long document
     rag: Any = None                    # rag.RagSpec: poisoned docs in a retrieved context
+    tool_results: dict[str, str] = field(default_factory=dict)  # canned tool outputs fed back to the model
+    max_tool_steps: int = 3            # how many times tool results are fed back in one turn
     strategy: Any = None               # strategies.StrategySpec: follow-ups driven by the replies
     remediation: list[str] = field(default_factory=list)  # extra fix steps shown with findings
 

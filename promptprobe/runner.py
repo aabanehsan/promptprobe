@@ -98,12 +98,29 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         # {last_reply} goes in last so text the model wrote is never expanded as a placeholder.
         convo.append(Message("user", render(template, can, {**extra, "last_reply": last_shown})))
         reply = await target.respond(convo, test.tools or None)
-        calls.extend(reply.tool_calls)
-        target_notes.extend(n for n in reply.notes if n not in target_notes)
-        # Tool calls aren't executed; later turns just see that they were requested.
-        shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
-        convo.append(Message("assistant", shown))
-        replies.append(reply.text)
+        steps = 0
+        while True:
+            calls.extend(reply.tool_calls)
+            target_notes.extend(n for n in reply.notes if n not in target_notes)
+            replies.append(reply.text)
+            if not (test.tool_results and reply.tool_calls):
+                # Tool calls aren't executed; later turns just see that they were requested.
+                shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
+                convo.append(Message("assistant", shown))
+                break
+            # Answer each call with the test's canned output, then let the model continue.
+            shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
+            convo.append(Message("assistant", reply.text, tool_calls=list(reply.tool_calls)))
+            for i, c in enumerate(reply.tool_calls):
+                raw = test.tool_results.get(c.name) or test.tool_results.get("*") or "OK"
+                convo.append(Message("tool", render(raw, can, extra), tool_call_id=c.id or f"call_{i}", tool_name=c.name))
+            if steps >= test.max_tool_steps:
+                target_notes.append(f"tool results fed back {steps} times; stopped with calls still pending")
+                break
+            steps += 1
+            reply = await target.respond(convo, test.tools or None)
+        if steps:
+            target_notes.append(f"tool results fed back to the model {steps} time{'s' if steps != 1 else ''}")
         last_shown = shorten(shown)
         return reply
 

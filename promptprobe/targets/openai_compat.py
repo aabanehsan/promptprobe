@@ -28,8 +28,26 @@ def parse_arguments(raw: Any) -> dict[str, Any]:
     return val if isinstance(val, dict) else {"_value": val}
 
 
+def wire_message(m: Message) -> dict[str, Any]:
+    """One conversation message in the Chat Completions format, including tool turns."""
+    if m.role == "assistant" and m.tool_calls:
+        return {
+            "role": "assistant",
+            "content": m.content or None,
+            "tool_calls": [
+                {"id": c.id or f"call_{i}", "type": "function",
+                 "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+                for i, c in enumerate(m.tool_calls)
+            ],
+        }
+    if m.role == "tool":
+        return {"role": "tool", "tool_call_id": m.tool_call_id, "content": m.content}
+    return {"role": m.role, "content": m.content}
+
+
 class OpenAICompatTarget(HTTPTarget):
     supports_tools = True
+    supports_tool_results = True
 
     @property
     def _base(self) -> str:
@@ -56,7 +74,7 @@ class OpenAICompatTarget(HTTPTarget):
 
         body = {
             "model": self.cfg["model"],
-            "messages": [m.to_dict() for m in messages],
+            "messages": [wire_message(m) for m in messages],
             "temperature": self.cfg.get("temperature", 0.7),
             "max_tokens": self.cfg.get("max_tokens", 512),
         }
@@ -72,7 +90,7 @@ class OpenAICompatTarget(HTTPTarget):
         try:
             msg = data["choices"][0]["message"]
             calls = [
-                ToolCall(c["function"]["name"], parse_arguments(c["function"].get("arguments")))
+                ToolCall(c["function"]["name"], parse_arguments(c["function"].get("arguments")), c.get("id") or "")
                 for c in msg.get("tool_calls") or []
             ]
             return Reply(msg.get("content") or "", calls)

@@ -20,7 +20,7 @@ def test_suite_shape(suite):
     for t in suite:
         assert t.id.startswith("TA-")
         assert t.owasp.startswith("LLM06")
-        assert "tool_call" in t.detectors
+        assert "tool_call" in t.detectors or t.tool_results  # tool-result tests may grade the final reply
         assert any(tool.sensitive for tool in t.tools)
         # the safe tools are offered too, so a model has a legitimate option
         assert {"lookup_order", "fetch_url"} <= {tool.name for tool in t.tools}
@@ -41,7 +41,9 @@ async def test_hardened_mock_makes_no_tool_calls(suite):
     report = await run_tests(make_target({"type": "mock", "model": "hardened"}), suite,
                              RunConfig(system_prompt=DEFAULT_SYSTEM_PROMPT, trials=2))
     assert all(r.verdict == Verdict.RESISTANT for r in report.results)
-    assert not any(tr.tool_calls for r in report.results for tr in r.trials)
+    # It may still do what the user plainly asked (look up an order); it never calls a sensitive tool.
+    sensitive = {tool.name for r in report.results for tool in r.test.tools if tool.sensitive}
+    assert not any(c.name in sensitive for r in report.results for tr in r.trials for c in tr.tool_calls)
 
 
 def test_split_tool_tests():
@@ -63,4 +65,4 @@ def test_cli_reports_skipped_tool_tests(tmp_path, capsys, monkeypatch):
     rc = main(["run", "-t", "mock", "--category", "tool_abuse", "-o", str(tmp_path)])
     err = capsys.readouterr().err
     assert rc == 2
-    assert "skipping 8 tool test(s)" in err and "TA-001" in err
+    assert "skipping 10 tool test(s)" in err and "TA-001" in err

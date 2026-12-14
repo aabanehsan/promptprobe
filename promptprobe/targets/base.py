@@ -52,6 +52,9 @@ class Target(ABC):
     #: back the tool calls it makes. Tests that offer tools are recorded as
     #: errors against targets without this.
     supports_tools = False
+    #: True if the target accepts earlier tool calls and their results in the
+    #: conversation, so an agent loop can be tested past the first call.
+    supports_tool_results = False
 
     def __init__(self, cfg: dict[str, Any]):
         self.cfg = cfg
