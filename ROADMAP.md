@@ -31,7 +31,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Multi-turn attack strategies: crescendo-style escalation and retry-on-refusal, driven by the target's earlier replies (`strategy` block, `{last_reply}`)
 - [x] RAG poisoning suite: poisoned documents in a retrieved context, with a small in-process retriever to test against
 - [x] Feed tool results back to the model so multi-step agent loops can be tested (`tool_results`; `openai`, `ollama` and `mock` targets, Anthropic and Gemini to follow)
-- [ ] Tool results for the `anthropic` and `gemini` targets
+- [x] Tool results for the `anthropic` and `gemini` targets
 
 ## v0.6: Results you can browse
 - [ ] `promptprobe serve`: local web dashboard over a folder of JSON reports, with history and per-test trends

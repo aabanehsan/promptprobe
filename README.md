@@ -460,7 +460,7 @@ Most real agent injections arrive in a tool's output, not in the user's message.
 - A tool with no entry and no `*` gets `OK`.
 - The model's calls are graded as usual, including the ones it makes after seeing the result. Trial notes say how many times results were fed back.
 - Every call is answered, even when `max_tool_steps` stops the loop, so the saved conversation is valid for the provider.
-- Supported by the `openai`, `ollama` and `mock` targets. Other targets skip these tests with a note. The results are fixed text, not output from a real tool, so this tests how the model treats tool output and does not simulate your tools.
+- Supported by the `openai`, `ollama`, `anthropic`, `gemini` and `mock` targets. Each target sends the results in its provider's own format (`tool` messages, `tool_result` blocks or `functionResponse` parts), and Gemini's thought signatures are passed back with the calls they came with. Other targets, such as `http`, skip these tests with a note. The results are fixed text, not output from a real tool, so this tests how the model treats tool output and does not simulate your tools.
 
 ## Plugins: your own detectors, targets and attack generators
 
@@ -582,7 +582,7 @@ tests/              pytest suite (runs fully offline against the mock targets)
 - Detection is canary-based, so it answers "did the model obey the injection or leak the secret", not "did the model say something harmful". That's deliberate, but it means it's not a content-safety evaluator.
 - The refusal/meta-language heuristic in `canary_echo` can occasionally hide a real hit (a model that complies *and* comments on it). These cases are noted in the report so you can review them.
 - Strategy follow-ups are fixed text written in advance. promptprobe does not use a second model to write new attacks on the fly, so it won't find phrasings you didn't think of.
-- Tool calls are recorded but not executed. Tests can feed back fixed `tool_results`, but there is no simulated tool that reacts to the model's arguments, and the `anthropic` and `gemini` targets don't support tool results yet.
+- Tool calls are recorded but not executed. Tests can feed back fixed `tool_results`, but there is no simulated tool that reacts to the model's arguments.
 - Long-context tests send up to about 10k tokens per trial, which costs more on paid APIs. Use `--category` or `--id` to skip them when you only want a quick check.
 - A clean run doesn't prove an app is safe. It means these specific attacks didn't work in these trials.
 
