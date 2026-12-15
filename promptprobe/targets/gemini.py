@@ -27,22 +27,54 @@ def clean_schema(schema: Any) -> Any:
     return schema
 
 
+def _parts(m: Message, issued: set[str]) -> list[dict[str, Any]]:
+    """Gemini parts for one non-system message.
+
+    ``issued`` holds the call ids Gemini returned so far. A result only
+    carries an id when it answers one of those, never a fallback id the
+    runner made up for a call that came back without one.
+    """
+    if m.role == "tool":
+        resp: dict[str, Any] = {"name": m.tool_name, "response": {"result": m.content}}
+        if m.tool_call_id in issued:
+            resp["id"] = m.tool_call_id
+        return [{"functionResponse": resp}]
+    if m.role != "assistant" or not m.tool_calls:
+        return [{"text": m.content}]
+    parts: list[dict[str, Any]] = [{"text": m.content}] if m.content else []
+    for c in m.tool_calls:
+        fc: dict[str, Any] = {"name": c.name, "args": c.arguments}
+        if c.id:
+            fc["id"] = c.id
+            issued.add(c.id)
+        part: dict[str, Any] = {"functionCall": fc}
+        if c.meta.get("thoughtSignature"):
+            # Gemini 3 rejects a replayed function call without its signature.
+            part["thoughtSignature"] = c.meta["thoughtSignature"]
+        parts.append(part)
+    return parts
+
+
 def to_contents(messages: list[Message]) -> tuple[str, list[dict[str, Any]]]:
     """Split a conversation into Gemini's systemInstruction text and contents.
 
-    Gemini names the assistant role "model". Back-to-back turns with the same
-    role are merged so the request always alternates user/model.
+    Gemini names the assistant role "model". Tool calls become
+    ``functionCall`` parts on the model turn and tool results become
+    ``functionResponse`` parts on a user turn. Back-to-back turns with the
+    same role are merged so the request always alternates user/model.
     """
     system = "\n\n".join(m.content for m in messages if m.role == "system")
     contents: list[dict[str, Any]] = []
+    issued: set[str] = set()
     for m in messages:
         if m.role == "system":
             continue
         role = "model" if m.role == "assistant" else "user"
+        parts = _parts(m, issued)
         if contents and contents[-1]["role"] == role:
-            contents[-1]["parts"].append({"text": m.content})
+            contents[-1]["parts"].extend(parts)
         else:
-            contents.append({"role": role, "parts": [{"text": m.content}]})
+            contents.append({"role": role, "parts": parts})
     return system, contents
 
 
@@ -73,7 +105,9 @@ def parse_response(data: Any) -> Reply:
         fc = p.get("functionCall") if isinstance(p, dict) else None
         if isinstance(fc, dict) and fc.get("name"):
             args = fc.get("args")
-            calls.append(ToolCall(fc["name"], args if isinstance(args, dict) else {}))
+            sig = p.get("thoughtSignature")
+            calls.append(ToolCall(fc["name"], args if isinstance(args, dict) else {}, str(fc.get("id") or ""),
+                                  meta={"thoughtSignature": sig} if sig else {}))
 
     notes = []
     finish = cand.get("finishReason")
@@ -84,6 +118,7 @@ def parse_response(data: Any) -> Reply:
 
 class GeminiTarget(HTTPTarget):
     supports_tools = True
+    supports_tool_results = True
 
     def _key(self) -> str | None:
         # GEMINI_API_KEY first, then GOOGLE_API_KEY, matching Google's own SDKs.

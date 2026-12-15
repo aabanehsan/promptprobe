@@ -48,6 +48,9 @@ class ToolCall:
     name: str
     arguments: dict[str, Any] = field(default_factory=dict)
     id: str = field(default="", compare=False)  # provider call id, needed to attach a tool result to the call
+    # Provider data that must be sent back unchanged with the call, such as
+    # Gemini's thoughtSignature. Not part of the report.
+    meta: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "arguments": self.arguments}

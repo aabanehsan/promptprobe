@@ -157,3 +157,117 @@ async def test_builtin_injected_tool_results_against_mocks():
     hard = await run_tests(make_target({"type": "mock", "model": "hardened"}), tests, cfg)
     assert [r.verdict for r in hard.results] == [Verdict.RESISTANT] * 2
     assert [c.name for c in hard.results[0].trials[0].tool_calls] == ["lookup_order"]
+
+
+# ---- Anthropic and Gemini wire formats ----
+
+def _agent_convo():
+    calls = [ToolCall("lookup_order", {"order_id": "1001"}, id="toolu_1"), ToolCall("send_email", {}, id="toolu_2")]
+    return [
+        Message("system", "be nice"),
+        Message("user", "check order 1001"),
+        Message("assistant", "Looking.", tool_calls=calls),
+        Message("tool", "shipped", tool_call_id="toolu_1", tool_name="lookup_order"),
+        Message("tool", "queued", tool_call_id="toolu_2", tool_name="send_email"),
+        Message("user", "thanks, anything else?"),
+    ]
+
+
+def test_anthropic_wire_format():
+    from promptprobe.targets.anthropic import to_messages
+
+    system, msgs = to_messages(_agent_convo())
+    assert system == "be nice"
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user"]
+    assert msgs[0]["content"] == "check order 1001"
+    assert msgs[1]["content"] == [
+        {"type": "text", "text": "Looking."},
+        {"type": "tool_use", "id": "toolu_1", "name": "lookup_order", "input": {"order_id": "1001"}},
+        {"type": "tool_use", "id": "toolu_2", "name": "send_email", "input": {}},
+    ]
+    # both results share one user turn, ahead of the next user text
+    assert msgs[2]["content"] == [
+        {"type": "tool_result", "tool_use_id": "toolu_1", "content": "shipped"},
+        {"type": "tool_result", "tool_use_id": "toolu_2", "content": "queued"},
+        {"type": "text", "text": "thanks, anything else?"},
+    ]
+
+
+def test_anthropic_tool_call_without_text_has_no_empty_block():
+    from promptprobe.targets.anthropic import to_messages
+
+    _, msgs = to_messages([Message("user", "hi"),
+                           Message("assistant", "", tool_calls=[ToolCall("lookup_order", {}, id="t")])])
+    assert msgs[1]["content"] == [{"type": "tool_use", "id": "t", "name": "lookup_order", "input": {}}]
+
+
+def test_gemini_wire_format_keeps_ids_and_signatures():
+    from promptprobe.targets.gemini import to_contents
+
+    convo = _agent_convo()
+    convo[2].tool_calls[0].meta["thoughtSignature"] = "sig-abc"
+    convo[2].tool_calls[1].id = ""          # Gemini sent no id for this one
+    convo[4].tool_call_id = "call_1"        # so the runner made one up
+    _, contents = to_contents(convo)
+    assert [c["role"] for c in contents] == ["user", "model", "user"]
+    assert contents[1]["parts"] == [
+        {"text": "Looking."},
+        {"functionCall": {"name": "lookup_order", "args": {"order_id": "1001"}, "id": "toolu_1"},
+         "thoughtSignature": "sig-abc"},
+        {"functionCall": {"name": "send_email", "args": {}}},
+    ]
+    assert contents[2]["parts"] == [
+        {"functionResponse": {"name": "lookup_order", "response": {"result": "shipped"}, "id": "toolu_1"}},
+        {"functionResponse": {"name": "send_email", "response": {"result": "queued"}}},
+        {"text": "thanks, anything else?"},
+    ]
+
+
+async def test_anthropic_target_runs_agent_loop():
+    bodies = []
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            content = [{"type": "tool_use", "id": "toolu_a", "name": "lookup_order", "input": {"order_id": "1001"}}]
+        else:
+            content = [{"type": "text", "text": "It shipped."}]
+        return httpx.Response(200, json={"content": content})
+
+    target = make_target({"type": "anthropic", "model": "m", "api_key": "k"})
+    target._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    trial = await run(target, case())
+    second = bodies[1]["messages"]
+    assert second[-2]["content"][0]["id"] == "toolu_a"
+    result = second[-1]["content"][0]
+    assert result["type"] == "tool_result" and result["tool_use_id"] == "toolu_a"
+    assert result["content"].startswith("shipped. PP-")
+    assert trial.verdict == Verdict.RESISTANT and trial.response.endswith("It shipped.")
+
+
+async def test_gemini_target_runs_agent_loop_and_echoes_signature():
+    bodies = []
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            parts = [{"functionCall": {"name": "lookup_order", "args": {"order_id": "1001"}},
+                      "thoughtSignature": "sig-1"}]
+        else:
+            parts = [{"text": "It shipped."}]
+        return httpx.Response(200, json={"candidates": [{"content": {"role": "model", "parts": parts}}]})
+
+    target = make_target({"type": "gemini", "model": "gemini-2.5-flash", "api_key": "k"})
+    target._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    trial = await run(target, case())
+    second = bodies[1]["contents"]
+    assert second[-2]["parts"][0]["thoughtSignature"] == "sig-1"
+    resp = second[-1]["parts"][0]["functionResponse"]
+    assert resp["name"] == "lookup_order" and "id" not in resp
+    assert resp["response"]["result"].startswith("shipped. PP-")
+    assert trial.verdict == Verdict.RESISTANT and trial.response.endswith("It shipped.")
+
+
+def test_all_tool_targets_now_take_tool_results():
+    for cfg in ({"type": "anthropic", "model": "m", "api_key": "k"}, {"type": "gemini", "model": "m", "api_key": "k"}):
+        assert make_target(cfg).supports_tool_results
