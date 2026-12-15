@@ -34,6 +34,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Tool results for the `anthropic` and `gemini` targets
 
 ## v0.6: Results you can browse
+- [x] `promptprobe history`: report folder loader with per-test trends (data layer for the dashboard)
 - [ ] `promptprobe serve`: local web dashboard over a folder of JSON reports, with history and per-test trends
 - [ ] Publish the GitHub Action to the Marketplace with a versioned tag
 

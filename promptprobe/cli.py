@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import sys
 from importlib import resources
@@ -201,6 +202,20 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_history(args: argparse.Namespace) -> int:
+    from .history import load_history
+    from .history import render_text as render_history
+
+    try:
+        h = load_history(args.folder, target=args.target)
+    except FileNotFoundError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    out = json.dumps(h.to_dict(), indent=2) + "\n" if args.format == "json" else render_history(h) + "\n"
+    sys.stdout.write(out)
+    return 0 if h.runs else 1
+
+
 def target_config(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
     target_cfg: dict[str, Any] = dict(cfg.get("target", {}))
     if args.target:
@@ -345,6 +360,12 @@ def build_parser() -> argparse.ArgumentParser:
                    metavar="SEVERITY",
                    help="exit 1 if any regression at or above SEVERITY (default when flag is bare: low)")
     d.set_defaults(func=cmd_diff)
+
+    hs = sub.add_parser("history", help="summarise a folder of JSON reports: scores over time and per-test trends")
+    hs.add_argument("folder", help="folder containing promptprobe-*.json reports")
+    hs.add_argument("--target", help="only runs against this target label, e.g. openai:gpt-4o-mini")
+    hs.add_argument("-f", "--format", choices=["text", "json"], default="text")
+    hs.set_defaults(func=cmd_history)
 
     ck = sub.add_parser("check", help="send one harmless request to make sure the target works")
     ck.add_argument("-c", "--config", help="YAML config file")

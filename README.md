@@ -163,6 +163,7 @@ promptprobe run -c cfg.yaml --system-prompt-file prompt.txt  # defend your real 
 promptprobe run -c cfg.yaml --fail-on high                   # exit 1 on high/critical findings
 promptprobe run -c cfg.yaml --fail-on high --baseline last.json  # only new findings fail
 promptprobe diff old.json new.json --fail-on-regression high # compare two runs
+promptprobe history reports/ --target openai:gpt-4o-mini    # scores over time, tests that moved or flip-flop
 promptprobe run -c cfg.yaml --plugin my_checks.py            # load your own detectors/targets
 ```
 

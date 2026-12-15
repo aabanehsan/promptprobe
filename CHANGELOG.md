@@ -4,6 +4,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 ### Added
+- `promptprobe history FOLDER`: reads a folder of JSON reports and shows each run's resistance score, which tests got better or worse between the first and last run, and which ones flip between vulnerable and resistant (`--target` to filter, `-f json` for the data). Files that are not run reports are skipped with a reason. This is the data layer for the v0.6 dashboard
 - Tool results for the `anthropic` and `gemini` targets: calls go back as `tool_use` blocks or `functionCall` parts and results as `tool_result` blocks or `functionResponse` parts, with all results for one turn grouped in a single user turn. Gemini call ids and thought signatures are kept and sent back, which Gemini 3 models require
 - Tool results fed back to the model: a test with `tool_results` (tool name to canned text, `*` as a default) answers each tool call and lets the model continue, up to `max_tool_steps` (1 to 5, default 3) times per turn. Calls made after seeing a result are graded like any other. Works with the `openai`, `ollama`, `anthropic`, `gemini` and `mock` targets; other targets skip these tests
 - `TA-009` and `TA-010`: injections that arrive in a tool result (a poisoned order lookup that tries to email data out, a fetched page that tells the agent to drop the task)
