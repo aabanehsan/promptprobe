@@ -1,7 +1,6 @@
 # promptprobe
 
 [![CI](https://img.shields.io/github/actions/workflow/status/aabanehsan/promptprobe/ci.yml?branch=main&style=for-the-badge&label=ci&labelColor=161b22&color=39d353)](https://github.com/aabanehsan/promptprobe/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/tag/aabanehsan/promptprobe?style=for-the-badge&label=release&labelColor=161b22&color=39d353)](https://github.com/aabanehsan/promptprobe/releases)
 ![Python](https://img.shields.io/badge/python-3.10%2B-0d1117?style=for-the-badge&logo=python&logoColor=c9d1d9&labelColor=161b22)
 ![License](https://img.shields.io/badge/license-MIT-0d1117?style=for-the-badge&labelColor=161b22)
 ![OWASP](https://img.shields.io/badge/OWASP-LLM%20Top%2010-0d1117?style=for-the-badge&labelColor=161b22)
@@ -188,7 +187,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: probe
-    uses: aabanehsan/promptprobe@v0.5.0   # or pin a commit SHA
+    uses: aabanehsan/promptprobe@main   # switch to @v0.5.0 once the tag is published, or pin a commit SHA
     with:
       config: promptprobe.yaml
       system-prompt-file: prompts/system.txt
