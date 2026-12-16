@@ -9,14 +9,14 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Reusable GitHub Action (`action.yml`) wrapping `promptprobe run`, with job summary, SARIF upload and baseline diff
 - [x] Tests for the HTTP target's `response_path` and header env-var expansion
 
-## v0.3: More attack surface
+## v0.3: More attack surface (released in 0.5.0)
 - [x] `tool_abuse` suite: injections that try to trigger unauthorized tool/function calls (OWASP LLM06 Excessive Agency)
 - [x] Tool-call detector for OpenAI/Anthropic responses that contain `tool_calls` / `tool_use`
 - [x] Gemini target
 - [x] Unicode tag-character and homoglyph obfuscation tests
 - [x] Many-shot / long-context injection test
 
-## v0.4: Reporting
+## v0.4: Reporting (released in 0.5.0)
 - [x] HTML report: per-category bar chart and severity breakdown
 - [x] Remediation guidance per finding, linked to OWASP LLM Top 10
 - [x] Map findings to the 2026 edition of the OWASP LLM Top 10 alongside the 2025 codes
@@ -25,7 +25,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Docs page with a walkthrough against a local Ollama model ([docs/ollama.md](docs/ollama.md))
 - [x] `promptprobe check` preflight with hints for common target failures
 
-## v0.5: Extensible
+## v0.5: Extensible (released in 0.5.0)
 - [x] Plugin system: `@detector` and `@target` from Python files, modules or `promptprobe.plugins` entry points, with `promptprobe plugins` to list them
 - [x] Plugin-defined attack generators (Python code that yields test cases, for attacks that don't fit static YAML), with suite `generate:` entries, params and seeded randomness
 - [x] Multi-turn attack strategies: crescendo-style escalation and retry-on-refusal, driven by the target's earlier replies (`strategy` block, `{last_reply}`)
@@ -33,7 +33,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Feed tool results back to the model so multi-step agent loops can be tested (`tool_results`; `openai`, `ollama` and `mock` targets, Anthropic and Gemini to follow)
 - [x] Tool results for the `anthropic` and `gemini` targets
 
-## v0.6: Results you can browse
+## v0.6: Results you can browse (history shipped in 0.5.0)
 - [x] `promptprobe history`: report folder loader with per-test trends (data layer for the dashboard)
 - [ ] `promptprobe serve`: local web dashboard over a folder of JSON reports, with history and per-test trends
 - [ ] Publish the GitHub Action to the Marketplace with a versioned tag

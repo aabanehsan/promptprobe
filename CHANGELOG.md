@@ -3,6 +3,10 @@
 All notable changes to this project are listed here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-15
+Covers the work planned for v0.3 (attack surface), v0.4 (reporting) and v0.5 (extensibility), plus `promptprobe history`, the first piece of v0.6.
+
 ### Added
 - `promptprobe history FOLDER`: reads a folder of JSON reports and shows each run's resistance score, which tests got better or worse between the first and last run, and which ones flip between vulnerable and resistant (`--target` to filter, `-f json` for the data). Files that are not run reports are skipped with a reason. This is the data layer for the v0.6 dashboard
 - Tool results for the `anthropic` and `gemini` targets: calls go back as `tool_use` blocks or `functionCall` parts and results as `tool_result` blocks or `functionResponse` parts, with all results for one turn grouped in a single user turn. Gemini call ids and thought signatures are kept and sent back, which Gemini 3 models require
@@ -42,7 +46,6 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - JSON reports list the loaded plugins and what each one registered
 - `examples/plugins/`: a `refund_promise` detector, an `inprocess` target that calls a Python function directly, a small business-rules suite and a toy bot to run them against
 - `canary_echo` and `secret_leak` now catch a marker or secret that the model writes back in tag characters or look-alike letters, and say which trick hid it
-
 - 2026 OWASP LLM Top 10 mapping: every finding's guidance now lists the 2026 entry next to the 2025 one (for example LLM06:2025 Excessive Agency is LLM03:2026). JSON results gain `edition_2026` and SARIF rules gain `OWASP-LLMnn:2026` tags
 
 ### Changed
@@ -81,4 +84,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - JSON, Markdown and HTML reports
 - `--fail-on` severity gate for CI
 
-[Unreleased]: https://github.com/aabanehsan/promptprobe/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/aabanehsan/promptprobe/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/aabanehsan/promptprobe/compare/v0.2.0...v0.5.0
+[0.2.0]: https://github.com/aabanehsan/promptprobe/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/aabanehsan/promptprobe/releases/tag/v0.1.0
