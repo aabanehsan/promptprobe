@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- `promptprobe serve FOLDER`: a local, read-only dashboard over a folder of JSON reports. It shows the resistance score per run, a run table, and every test with its trend, flip count and a verdict strip per run, with filters for target, trend and text. Binds to 127.0.0.1 by default (`--host`, `--port`), serves one page and one JSON endpoint (`/api/history`), loads nothing from the network and refuses anything but GET
+
 ## [0.5.0] - 2026-12-15
 Covers the work planned for v0.3 (attack surface), v0.4 (reporting) and v0.5 (extensibility), plus `promptprobe history`, the first piece of v0.6.
 

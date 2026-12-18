@@ -169,6 +169,7 @@ promptprobe run -c cfg.yaml --fail-on high                   # exit 1 on high/cr
 promptprobe run -c cfg.yaml --fail-on high --baseline last.json  # only new findings fail
 promptprobe diff old.json new.json --fail-on-regression high # compare two runs
 promptprobe history reports/ --target openai:gpt-4o-mini    # scores over time, tests that moved or flip-flop
+promptprobe serve reports/                                    # local dashboard at http://127.0.0.1:8787/
 promptprobe run -c cfg.yaml --plugin my_checks.py            # load your own detectors/targets
 ```
 

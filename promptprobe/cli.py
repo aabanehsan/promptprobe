@@ -216,6 +216,30 @@ def cmd_history(args: argparse.Namespace) -> int:
     return 0 if h.runs else 1
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .serve import make_server
+
+    try:
+        srv = make_server(args.folder, host=args.host, port=args.port)
+    except FileNotFoundError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    except OSError as e:
+        print(c(f"error: cannot listen on {args.host}:{args.port}: {e}", "31"), file=sys.stderr)
+        return 2
+    host, port = srv.server_address[:2]
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print(c("warning: reports contain model output and this server has no auth", "33"), file=sys.stderr)
+    print(f"serving {args.folder} at http://{host}:{port}/  (ctrl-c to stop)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
 def target_config(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
     target_cfg: dict[str, Any] = dict(cfg.get("target", {}))
     if args.target:
@@ -366,6 +390,12 @@ def build_parser() -> argparse.ArgumentParser:
     hs.add_argument("--target", help="only runs against this target label, e.g. openai:gpt-4o-mini")
     hs.add_argument("-f", "--format", choices=["text", "json"], default="text")
     hs.set_defaults(func=cmd_history)
+
+    sv = sub.add_parser("serve", help="local read-only dashboard over a folder of JSON reports")
+    sv.add_argument("folder", help="folder containing promptprobe-*.json reports")
+    sv.add_argument("--host", default="127.0.0.1", help="address to bind (default: 127.0.0.1)")
+    sv.add_argument("--port", type=int, default=8787, help="port to listen on (default: 8787)")
+    sv.set_defaults(func=cmd_serve)
 
     ck = sub.add_parser("check", help="send one harmless request to make sure the target works")
     ck.add_argument("-c", "--config", help="YAML config file")
