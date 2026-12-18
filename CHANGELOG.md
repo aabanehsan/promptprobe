@@ -4,6 +4,13 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- `promptprobe serve FOLDER`: a local web dashboard over a folder of JSON reports. It charts the resistance score per run, lists runs (click one for its results) and shows every test with its trend, verdict flips and an attack success rate sparkline, with filters for trend, flaky tests and text search. Standard library only, no external assets. `--host`, `--port` (`0` picks a free one) and `--target`
+- JSON API behind the dashboard: `GET /api/history` (same data as `history -f json`) and `GET /api/report/NAME`
+
+### Security
+- The dashboard server binds to `127.0.0.1` by default and warns when told to listen elsewhere, answers only GET and HEAD, serves only `*.json` files directly inside the folder (no path separators, dot files or symlinks out of it), and sends a strict Content-Security-Policy with `nosniff`. The page builds every element with `textContent`, since report fields carry model output and attack text
+
 ## [0.5.0] - 2026-12-15
 Covers the work planned for v0.3 (attack surface), v0.4 (reporting) and v0.5 (extensibility), plus `promptprobe history`, the first piece of v0.6.
 

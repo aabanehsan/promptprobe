@@ -169,6 +169,7 @@ promptprobe run -c cfg.yaml --fail-on high                   # exit 1 on high/cr
 promptprobe run -c cfg.yaml --fail-on high --baseline last.json  # only new findings fail
 promptprobe diff old.json new.json --fail-on-regression high # compare two runs
 promptprobe history reports/ --target openai:gpt-4o-mini    # scores over time, tests that moved or flip-flop
+promptprobe serve reports/                                   # local dashboard at http://127.0.0.1:8765
 promptprobe run -c cfg.yaml --plugin my_checks.py            # load your own detectors/targets
 ```
 
@@ -560,11 +561,31 @@ How loading works:
 
 A plugin is Python code that runs with your permissions. Only load plugins you have read or trust, same as any package you install.
 
+### Browsing reports over time
+
+`promptprobe history` and `promptprobe serve` read a whole folder of JSON reports. `history` prints a summary in the terminal. `serve` starts a small local dashboard:
+
+```console
+$ promptprobe serve reports/
+serving reports/ at http://127.0.0.1:8765  (Ctrl+C to stop)
+```
+
+![promptprobe serve dashboard](docs/img/dashboard.png)
+
+It shows the resistance score per run, a table of runs (click one to see its results), and every test with its trend (worse, better, flat, new), how often its verdict flipped and a sparkline of its attack success rate. Filter by trend, flaky tests only, or search by id or name. The folder is read again on each page load, so new reports show up when you refresh.
+
+```bash
+promptprobe serve reports/ --target openai:gpt-4o-mini   # one target only
+promptprobe serve reports/ -p 0                          # pick a free port
+```
+
+It uses only the Python standard library and loads nothing from the internet. It binds to `127.0.0.1` by default, answers only GET requests, only serves `*.json` files that sit directly in the folder, and renders all report text as plain text under a strict Content-Security-Policy. Reports contain model replies and your system prompt, so think twice before using `--host 0.0.0.0`; there is no login.
+
 ## Project layout
 
 ```
 promptprobe/
-  cli.py            argparse CLI (run, check, diff, list, plugins, init)
+  cli.py            argparse CLI (run, check, diff, history, serve, list, plugins, init)
   plugins.py        plugin loading and the @detector / @target decorators for plugins
   preflight.py      `check`: one harmless request plus hints for common target failures
   runner.py         async runner: trials, concurrency, multi-turn conversations
@@ -578,6 +599,9 @@ promptprobe/
   suites/           the built-in attack YAML files
   report/           JSON, Markdown, HTML and SARIF writers
   diff.py           compare two JSON reports, classify regressions and fixes
+  history.py        load a folder of reports into runs and per-test trends
+  serve.py          `serve`: stdlib HTTP server for the dashboard and its JSON API
+  dashboard/        the dashboard page, script and stylesheet (no external assets)
   gha.py            job summary and step outputs for the GitHub Action
 action.yml          composite GitHub Action
 tests/              pytest suite (runs fully offline against the mock targets)
