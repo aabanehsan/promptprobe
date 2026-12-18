@@ -59,6 +59,15 @@ jobs:
           promptprobe run -t mock -m vulnerable --id TA-009 --id TA-010 --fail-on high -f json -o tr-vuln
           test $? -eq 1
           grep -q "fed back to the model" tr-vuln/*.json
+      - name: Dashboard serves the history and blocks path traversal
+        run: |
+          promptprobe run -t mock -m hardened -f json -o dash
+          promptprobe serve dash -p 8765 &
+          sleep 2
+          curl -fsS http://127.0.0.1:8765/ | grep -q "promptprobe serve"
+          curl -fsS http://127.0.0.1:8765/api/history | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['runs']) == 1, d"
+          test "$(curl -s -o /dev/null -w '%{http_code}' --path-as-is http://127.0.0.1:8765/api/report/../pyproject.toml)" = "404"
+          kill %1
       - name: SARIF output is well formed
         run: |
           promptprobe run -t mock -m vulnerable -f sarif -o sarif-out --sarif-artifact promptprobe/config_template.yaml

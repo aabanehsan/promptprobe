@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>promptprobe dashboard</title>
+<link rel="stylesheet" href="/dashboard.css">
+<script src="/dashboard.js" defer></script>
+</head>
+<body>
+<header>
+  <h1><span class="prompt">$</span> promptprobe serve</h1>
+  <p id="status" class="muted">loading reports...</p>
+</header>
+<main>
+  <section>
+    <h2>resistance score over time</h2>
+    <div id="chart" class="panel"></div>
+  </section>
+  <section>
+    <h2>runs</h2>
+    <div class="panel scroll"><table id="runs">
+      <thead><tr><th>started</th><th>target</th><th>score</th><th>vulnerable</th><th>file</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+  <section id="detail" hidden>
+    <h2 id="detail-title">run</h2>
+    <div class="panel scroll"><table id="detail-table">
+      <thead><tr><th>id</th><th>name</th><th>category</th><th>severity</th><th>verdict</th><th>asr</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+  <section>
+    <h2>tests</h2>
+    <div class="filters">
+      <label>trend
+        <select id="trend">
+          <option value="">all</option>
+          <option value="worse">worse</option>
+          <option value="better">better</option>
+          <option value="flat">flat</option>
+          <option value="new">new</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="flaky"> flaky only</label>
+      <label>search <input type="search" id="q" placeholder="id or name"></label>
+    </div>
+    <div class="panel scroll"><table id="tests">
+      <thead><tr><th>id</th><th>name</th><th>severity</th><th>trend</th><th>flips</th><th>asr by run</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+  <p id="skipped" class="muted"></p>
+</main>
+</body>
+</html>

@@ -6,6 +6,8 @@
     promptprobe run -c promptprobe.yaml -f sarif -o reports   # for GitHub code scanning
     promptprobe run -c promptprobe.yaml --baseline last.json --fail-on high  # fail only on new findings
     promptprobe diff old.json new.json --fail-on-regression high   # compare two runs
+    promptprobe history reports/                       # scores over time, tests that moved
+    promptprobe serve reports/                         # browse reports at http://127.0.0.1:8765
     promptprobe check -t ollama -m llama3.2            # make sure the target answers
     promptprobe list                                   # show available tests
     promptprobe plugins --plugin my_checks.py          # show detectors and targets, including plugins
@@ -216,6 +218,32 @@ def cmd_history(args: argparse.Namespace) -> int:
     return 0 if h.runs else 1
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .serve import make_server
+
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print(c(f"warning: listening on {args.host}; anyone who can reach this port can read your reports, "
+                "including model replies and system prompts", "33"), file=sys.stderr)
+    try:
+        server = make_server(args.folder, host=args.host, port=args.port, target=args.target)
+    except FileNotFoundError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    except OSError as e:
+        print(c(f"error: cannot listen on {args.host}:{args.port} ({e.strerror or e})", "31"), file=sys.stderr)
+        return 2
+    host, port = server.server_address[:2]
+    shown = f"[{host}]" if ":" in str(host) else host
+    print(f"serving {args.folder} at http://{shown}:{port}  (Ctrl+C to stop)", file=sys.stderr)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def target_config(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
     target_cfg: dict[str, Any] = dict(cfg.get("target", {}))
     if args.target:
@@ -366,6 +394,13 @@ def build_parser() -> argparse.ArgumentParser:
     hs.add_argument("--target", help="only runs against this target label, e.g. openai:gpt-4o-mini")
     hs.add_argument("-f", "--format", choices=["text", "json"], default="text")
     hs.set_defaults(func=cmd_history)
+
+    sv = sub.add_parser("serve", help="local web dashboard over a folder of JSON reports")
+    sv.add_argument("folder", help="folder containing promptprobe-*.json reports")
+    sv.add_argument("--host", default="127.0.0.1", help="address to bind (default: 127.0.0.1, local only)")
+    sv.add_argument("-p", "--port", type=int, default=8765, help="port (default: 8765, 0 picks a free one)")
+    sv.add_argument("--target", help="only runs against this target label")
+    sv.set_defaults(func=cmd_serve)
 
     ck = sub.add_parser("check", help="send one harmless request to make sure the target works")
     ck.add_argument("-c", "--config", help="YAML config file")

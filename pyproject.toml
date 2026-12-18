@@ -32,7 +32,7 @@ Homepage = "https://github.com/aabanehsan/promptprobe"
 include = ["promptprobe*"]
 
 [tool.setuptools.package-data]
-promptprobe = ["config_template.yaml", "suites/*.yaml"]
+promptprobe = ["config_template.yaml", "suites/*.yaml", "dashboard/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
