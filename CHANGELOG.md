@@ -5,6 +5,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `promptprobe serve`: a **compare two runs** panel. Pick any two reports in the folder (the last two by default) to see the score change and every test that regressed, got fixed, stayed vulnerable, errored, or was added or removed, worst severity first, with a **show unchanged** toggle. Backed by `/api/diff?old=A.json&new=B.json`, which uses the same classification as `promptprobe diff` and the same file rules as `/api/run`
+- `history.load_diff()`: the data behind that panel, usable from Python
+- A test that runs the dashboard's script through `node --check`, so an escaping mistake in the Python string can't ship a page that silently does nothing
 - `promptprobe serve`: a **findings** button on each run opens that run's vulnerable and errored tests, worst severity first, with detectors, evidence, the last conversation messages (system prompt left out), fix steps and OWASP links. Served from a new `/api/run?file=NAME.json` endpoint that only reads JSON reports directly inside the served folder and clips long text to 400 characters
 - `history.load_run()`: the data behind that view, usable from Python
 - README section and screenshot for the dashboard

@@ -37,6 +37,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] `promptprobe history`: report folder loader with per-test trends (data layer for the dashboard)
 - [x] `promptprobe serve`: local read-only web dashboard over a folder of JSON reports, with history and per-test trends
 - [x] Dashboard drill-down: findings, evidence, conversation and fix steps for one run
+- [x] Dashboard compare view: any two runs side by side, same rules as `promptprobe diff`
 - [ ] Publish the GitHub Action to the Marketplace with a versioned tag
 
 ## Done

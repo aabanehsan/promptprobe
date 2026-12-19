@@ -181,6 +181,10 @@ LLM output is random, so a single run can miss things. Use `-n 3` or more for re
 
 ![promptprobe serve with a run's findings open](docs/img/dashboard.png)
 
+**compare two runs** puts any two reports in the folder side by side. It defaults to the last two runs, shows the score change and lists every test whose verdict moved: regressions, fixes, tests still vulnerable, errors, and tests added or removed, worst severity first. It uses the same rules as `promptprobe diff`, so the page and your CI gate agree. Tick **show unchanged** to see the rest.
+
+![comparing a vulnerable run with a later one in promptprobe serve](docs/img/dashboard-compare.png)
+
 It is read-only and offline: it binds to 127.0.0.1, answers only GET, loads nothing from the network, and only reads `*.json` files sitting directly in the folder you gave it (no subfolders, no `..`, no symlinks that point elsewhere). Evidence and messages are cut to 400 characters each. Reports hold model output and your system prompt, so think before passing `--host 0.0.0.0`; there is no login.
 
 ## Using it in CI

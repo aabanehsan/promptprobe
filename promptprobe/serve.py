@@ -1,6 +1,6 @@
 """A small local dashboard over a folder of promptprobe JSON reports.
 
-Read-only and offline: it serves one HTML page and one JSON endpoint built by
+Read-only and offline: it serves one HTML page and a few JSON endpoints built by
 ``promptprobe.history``. Nothing is written, no network calls are made and the
 page loads no external scripts or fonts.
 
@@ -11,6 +11,8 @@ It binds to 127.0.0.1 by default. Reports contain model output, so pass
     GET /api/history   the history JSON (optional ?target=... filter)
     GET /api/run       findings from one report (?file=NAME.json, a file
                        directly inside the folder; nothing else is readable)
+    GET /api/diff      compare two reports (?old=A.json&new=B.json, same
+                       file rules as /api/run)
     GET /healthz       "ok"
 """
 
@@ -21,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .history import load_history, load_run
+from .history import load_diff, load_history, load_run
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -58,6 +60,8 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 <select id="tr"><option value="">any trend</option><option>worse</option><option>better</option><option>flat</option><option>new</option></select></div>
 <h2>resistance score per run</h2><div class="card"><svg id="chart" role="img" aria-label="resistance score per run"></svg></div>
 <h2>runs</h2><div class="card scroll"><table id="runs"></table></div>
+<h2>compare two runs</h2><div class="card"><div class="row"><select id="cold" aria-label="base run"></select><span class="k">-&gt;</span><select id="cnew" aria-label="run to compare"></select>
+<label class="k"><input type="checkbox" id="call"> show unchanged</label></div><div id="cmp" class="scroll"></div></div>
 <div id="detail" hidden><h2 id="dtitle">findings</h2><div class="card" id="findings"></div></div>
 <h2>tests</h2><div class="card scroll"><table id="tests"></table></div>
 <script>
@@ -121,11 +125,50 @@ async function showRun(path){
     box.appendChild(det);
   }
 }
+function runLabel(r){return (r.started_at?r.started_at.slice(0,16).replace("T"," "):r.path)+"  "+r.target}
+function fillCompare(){
+  const a=$("cold"),b=$("cnew"),runs=data.runs,paths=runs.map(r=>r.path);
+  if(a.dataset.k===paths.join("\\n"))return;
+  a.dataset.k=paths.join("\\n");
+  const keepA=a.value,keepB=b.value;
+  for(const s of [a,b]){s.replaceChildren();for(const r of runs)s.appendChild(el("option",{value:r.path,title:r.path},runLabel(r)))}
+  a.value=paths.includes(keepA)?keepA:(paths.length>1?paths[paths.length-2]:paths[0]||"");
+  b.value=paths.includes(keepB)?keepB:(paths[paths.length-1]||"");
+  compare().catch(cmpErr);
+}
+const STATUS_CLASS={regression:"worse",fixed:"better",still_vuln:"worse",error:"k",added:"new",removed:"new",unchanged:"flat"};
+let cmpSeq=0;
+async function compare(){
+  const seq=++cmpSeq,box=$("cmp"),o=$("cold").value,n=$("cnew").value;
+  if(!o||!n){box.replaceChildren(el("div",{"class":"k"},"need at least one run"));return}
+  if(o===n){box.replaceChildren(el("div",{"class":"k"},"pick two different runs"));return}
+  box.replaceChildren(el("div",{"class":"k"},"loading..."));
+  const r=await fetch("/api/diff?old="+encodeURIComponent(o)+"&new="+encodeURIComponent(n));
+  const d=await r.json();
+  if(seq!==cmpSeq)return;
+  if(!r.ok){box.replaceChildren(el("div",{"class":"worse"},d.error||"failed"));return}
+  const delta=d.score_delta,c=d.counts;
+  const head=el("div");
+  head.appendChild(el("span",{},"score "+d.old.resistance_score+"% -> "+d.new.resistance_score+"% "));
+  head.appendChild(el("span",{"class":delta<0?"worse":delta>0?"better":"flat"},"("+(delta>0?"+":"")+delta+")"));
+  head.appendChild(el("div",{"class":"k"},Object.keys(c).filter(k=>c[k]).map(k=>k+"="+c[k]).join("  ")||"no tests"));
+  box.replaceChildren(head);
+  const all=$("call").checked,rows=d.tests.filter(t=>all||t.status!=="unchanged");
+  if(rows.length===0){box.appendChild(el("div",{"class":"better"},"no verdict changes"));return}
+  const pct=x=>x==null?"-":Math.round(x*100)+"%";
+  const tb=el("table");tb.appendChild(row(["status","severity","id","name","success rate"],true));
+  for(const t of rows){
+    const asr=t.old_asr==null||t.new_asr==null?pct(t.new_asr!=null?t.new_asr:t.old_asr):pct(t.old_asr)+" -> "+pct(t.new_asr);
+    tb.appendChild(row([el("span",{"class":STATUS_CLASS[t.status]||""},t.status),el("span",{"class":"sev "+t.severity},t.severity),t.id,t.name,asr]));
+  }
+  box.appendChild(tb);
+}
 function draw(){
   targets();
   const n=data.runs.length;
   $("sub").textContent=n+" run(s), "+data.tests.length+" test(s)"+(data.skipped.length?", "+data.skipped.length+" file(s) skipped":"");
   chart(data.runs);
+  fillCompare();
   const rt=$("runs");rt.replaceChildren(row(["started","target","score","vulnerable","file",""],true));
   data.runs.forEach(r=>{const b=el("button",{"aria-pressed":String(openRun===r.path)},openRun===r.path?"hide":"findings");b.onclick=()=>showRun(r.path).catch(e=>{$("findings").textContent="failed: "+e});
     rt.appendChild(row([r.started_at||"-",r.target,r.resistance_score==null?"n/a":r.resistance_score+"%",r.vulnerable+"/"+r.total,r.path,b]))});
@@ -141,6 +184,8 @@ function draw(){
     tt.appendChild(row([t.id,trend,String(t.flips),strip,t.name,t.severity]));
   }
 }
+const cmpErr=e=>{$("cmp").textContent="failed: "+e};
+$("cold").onchange=$("cnew").onchange=$("call").onchange=()=>compare().catch(cmpErr);
 $("target").onchange=load;$("q").oninput=()=>data&&draw();$("tr").onchange=()=>data&&draw();
 load().catch(e=>{$("sub").textContent="failed to load: "+e});
 </script></body></html>
@@ -175,10 +220,13 @@ def make_handler(folder: Path):
                     self._send(500, b'{"error": "report folder is gone"}', "application/json")
                     return
                 self._send(200, json.dumps(h.to_dict()).encode(), "application/json")
-            elif url.path == "/api/run":
-                name = parse_qs(url.query).get("file", [""])[0]
+            elif url.path in ("/api/run", "/api/diff"):
+                q = parse_qs(url.query)
                 try:
-                    detail = load_run(folder, name)
+                    if url.path == "/api/run":
+                        detail = load_run(folder, q.get("file", [""])[0])
+                    else:
+                        detail = load_diff(folder, q.get("old", [""])[0], q.get("new", [""])[0])
                 except LookupError:
                     self._send(404, b'{"error": "no such report in this folder"}', "application/json")
                     return

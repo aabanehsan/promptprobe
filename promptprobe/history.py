@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .diff import DiffError, diff_reports
+
 
 @dataclass
 class Run:
@@ -214,6 +216,22 @@ def _finding(r: dict[str, Any]) -> dict[str, Any]:
 _SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
+def _resolve(folder: str | Path, name: str) -> Path:
+    """Path of report ``name`` directly inside ``folder``, or ``LookupError``.
+
+    Only bare ``*.json`` file names are accepted, and the resolved path must
+    still sit directly in ``folder``, so ``..``, absolute paths, hidden files
+    and symlinks that point elsewhere are all refused.
+    """
+    root = Path(folder).resolve()
+    if not name or name != Path(name).name or not name.endswith(".json") or name.startswith("."):
+        raise LookupError("not a report in this folder")
+    p = (root / name).resolve()
+    if p.parent != root or not p.is_file():
+        raise LookupError("not a report in this folder")
+    return p
+
+
 def load_run(folder: str | Path, name: str) -> dict[str, Any]:
     """Findings from one report in ``folder``, for the dashboard.
 
@@ -223,12 +241,7 @@ def load_run(folder: str | Path, name: str) -> dict[str, Any]:
     errored test, worst severity first, with evidence and conversation text
     clipped so one huge report can't flood the page.
     """
-    root = Path(folder).resolve()
-    if not name or name != Path(name).name or not name.endswith(".json") or name.startswith("."):
-        raise LookupError("not a report in this folder")
-    p = (root / name).resolve()
-    if p.parent != root or not p.is_file():
-        raise LookupError("not a report in this folder")
+    p = _resolve(folder, name)
     data = _read(p)  # ValueError if it is not a run report
     results = [r for r in data["results"] if isinstance(r, dict) and "id" in r and "verdict" in r]
     findings = [_finding(r) for r in results if r["verdict"] in ("vulnerable", "error")]
@@ -245,3 +258,20 @@ def load_run(folder: str | Path, name: str) -> dict[str, Any]:
         "errors": sum(1 for r in results if r["verdict"] == "error"),
         "findings": findings,
     }
+
+
+def load_diff(folder: str | Path, old: str, new: str) -> dict[str, Any]:
+    """Compare two reports in ``folder`` for the dashboard.
+
+    Same file rules as ``load_run`` (``LookupError`` for anything that is not
+    a report directly in the folder, ``ValueError`` for a file that is not a
+    run report). Returns ``promptprobe.diff``'s JSON shape plus the two file
+    names, so the page and ``promptprobe diff -f json`` agree on every status.
+    """
+    a, b = _resolve(folder, old), _resolve(folder, new)
+    try:
+        d = diff_reports(_read(a), _read(b)).to_dict()
+    except DiffError as e:
+        raise ValueError(str(e)) from None
+    d["old"]["path"], d["new"]["path"] = a.name, b.name
+    return d

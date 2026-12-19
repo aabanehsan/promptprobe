@@ -141,3 +141,67 @@ def test_api_run_symlink_outside_folder(base, tmp_path, tmp_path_factory):
 def test_page_renders_findings_as_text(base):
     body = get(base + "/")[2].decode()
     assert "/api/run?file=" in body and "innerHTML" not in body
+
+
+def test_api_diff_between_two_runs(base, tmp_path):
+    (tmp_path / "c.json").write_text(json.dumps(finding_report()))
+    d = json.loads(get(base + "/api/diff?old=a.json&new=c.json")[2])
+    assert d["kind"] == "diff"
+    assert d["old"]["path"] == "a.json" and d["new"]["path"] == "c.json"
+    assert d["score_delta"] == round(33.3 - 80.0, 1)
+    status = {t["id"]: t["status"] for t in d["tests"]}
+    # A-1 only in the old run; C-1 and L-1 are new and vulnerable; E-1 errored; R-1 new and fine
+    assert status == {"A-1": "removed", "C-1": "regression", "L-1": "regression",
+                      "E-1": "error", "R-1": "added"}
+    assert d["tests"][0]["id"] == "C-1"  # regressions first, worst severity first
+
+
+def test_api_diff_matches_cli_diff(base, tmp_path):
+    from promptprobe.diff import diff_reports
+    old, new = report("2026-12-01T00:00:00Z"), finding_report()
+    (tmp_path / "c.json").write_text(json.dumps(new))
+    d = json.loads(get(base + "/api/diff?old=a.json&new=c.json")[2])
+    assert d["tests"] == diff_reports(old, new).to_dict()["tests"]
+
+
+@pytest.mark.parametrize("query", ["old=a.json", "new=a.json", "old=../a.json&new=b.json",
+                                   "old=a.json&new=/etc/passwd", "old=a.json&new=missing.json",
+                                   "old=.x.json&new=a.json"])
+def test_api_diff_rejects_other_files(base, query):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/api/diff?" + query)
+    assert e.value.code == 404
+
+
+def test_api_diff_not_a_report(base, tmp_path):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/api/diff?old=a.json&new=junk.json")
+    assert e.value.code == 422
+    bad = {"tool": "promptprobe", "results": [{"name": "no id"}]}
+    (tmp_path / "bad.json").write_text(json.dumps(bad))
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/api/diff?old=a.json&new=bad.json")
+    assert e.value.code == 422
+    assert "missing 'id'" in json.loads(e.value.read())["error"]
+
+
+def test_page_has_compare_view(base):
+    body = get(base + "/")[2].decode()
+    assert "/api/diff?old=" in body and 'id="cold"' in body and 'id="cnew"' in body
+
+
+def test_page_script_parses(tmp_path):
+    """The page is a Python string, so a stray escape can break the JS silently."""
+    import re
+    import shutil
+    import subprocess
+
+    from promptprobe.serve import PAGE
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    [script] = re.findall(r"<script>(.*?)</script>", PAGE, re.S)
+    js = tmp_path / "page.js"
+    js.write_text(script)
+    subprocess.run([node, "--check", str(js)], check=True)
