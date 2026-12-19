@@ -175,6 +175,14 @@ promptprobe run -c cfg.yaml --plugin my_checks.py            # load your own det
 
 LLM output is random, so a single run can miss things. Use `-n 3` or more for real assessments. The report shows the attack success rate for each test (e.g. 2/5).
 
+## Dashboard
+
+`promptprobe serve FOLDER` starts a small local page over a folder of JSON reports. It shows the resistance score per run, a run table and every test with its trend across runs. Click **findings** on a run to see its vulnerable and errored tests, worst severity first, with the detectors that fired, the evidence, the last messages of the conversation (the system prompt is left out), the fix steps and OWASP links.
+
+![promptprobe serve with a run's findings open](docs/img/dashboard.png)
+
+It is read-only and offline: it binds to 127.0.0.1, answers only GET, loads nothing from the network, and only reads `*.json` files sitting directly in the folder you gave it (no subfolders, no `..`, no symlinks that point elsewhere). Evidence and messages are cut to 400 characters each. Reports hold model output and your system prompt, so think before passing `--host 0.0.0.0`; there is no login.
+
 ## Using it in CI
 
 ### GitHub Action

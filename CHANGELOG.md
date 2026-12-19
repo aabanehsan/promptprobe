@@ -5,6 +5,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `promptprobe serve`: a **findings** button on each run opens that run's vulnerable and errored tests, worst severity first, with detectors, evidence, the last conversation messages (system prompt left out), fix steps and OWASP links. Served from a new `/api/run?file=NAME.json` endpoint that only reads JSON reports directly inside the served folder and clips long text to 400 characters
+- `history.load_run()`: the data behind that view, usable from Python
+- README section and screenshot for the dashboard
 - `promptprobe serve FOLDER`: a local, read-only dashboard over a folder of JSON reports. It shows the resistance score per run, a run table, and every test with its trend, flip count and a verdict strip per run, with filters for target, trend and text. Binds to 127.0.0.1 by default (`--host`, `--port`), serves one page and one JSON endpoint (`/api/history`), loads nothing from the network and refuses anything but GET
 
 ## [0.5.0] - 2026-12-15
