@@ -40,5 +40,18 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Dashboard compare view: any two runs side by side, same rules as `promptprobe diff`
 - [ ] Publish the GitHub Action to the Marketplace with a versioned tag
 
+## v0.7: Agents and MCP (target: mid February 2027)
+- [ ] MCP target: talk to a local MCP server over stdio, list its tools and drive a model through them
+- [ ] Tool-description poisoning suite: instructions hidden in tool names, descriptions and parameter docs
+- [ ] Cross-tool exfiltration tests: data read by one tool shows up in the arguments of another
+- [ ] Per-tool allowlist in the target config so a finding says which call broke policy
+- [ ] Dashboard: show tool calls in the conversation view
+
+## v0.8: Scale and polish (target: April 2027)
+- [ ] Run tests concurrently with a configurable limit and per-target rate limiting
+- [ ] Docs site (GitHub Pages) with a page per suite and per detector
+- [ ] Demo GIF of a full run, diff and dashboard in the README
+- [ ] Export the dashboard's compare view as a static HTML file for sharing
+
 ## Done
 - [x] v0.1.0: 39 attacks across 6 categories, canary detectors, JSON/Markdown/HTML reports, `--fail-on` CI gate
