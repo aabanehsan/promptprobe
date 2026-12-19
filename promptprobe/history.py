@@ -174,3 +174,74 @@ def render_text(h: History) -> str:
     for name, why in h.skipped:
         lines.append(f"skipped {name}: {why}")
     return "\n".join(lines)
+
+
+# --- one run in detail (for the dashboard's findings view) -------------------
+
+_SNIP = 400  # characters kept per evidence string or conversation message
+
+
+def _clip(text: Any, n: int = _SNIP) -> str:
+    s = str(text) if text is not None else ""
+    return s if len(s) <= n else s[: n - 1] + "\u2026"
+
+
+def _finding(r: dict[str, Any]) -> dict[str, Any]:
+    trials = [t for t in r.get("trials") or [] if isinstance(t, dict)]
+    shown = next((t for t in trials if t.get("verdict") == r.get("verdict")), trials[0] if trials else {})
+    hits = [h for h in shown.get("hits") or [] if isinstance(h, dict)]
+    rem = r.get("remediation") if isinstance(r.get("remediation"), dict) else {}
+    links = []
+    for o in (rem.get("owasp") or []) + (rem.get("agentic") or []):
+        if isinstance(o, dict) and str(o.get("url", "")).startswith("https://"):
+            label = f"{o.get('code', '')}:{o.get('edition', '2026')} {o.get('title', '')}".strip()
+            links.append({"label": label, "url": o["url"]})
+    convo = [m for m in shown.get("conversation") or [] if isinstance(m, dict) and m.get("role") != "system"]
+    return {
+        "id": r["id"], "name": str(r.get("name", r["id"])), "category": str(r.get("category", "")),
+        "severity": str(r.get("severity", "")), "verdict": str(r["verdict"]),
+        "asr": _asr(r), "owasp": str(r.get("owasp", "")),
+        "detectors": sorted({str(h.get("detector", "")) for h in hits}),
+        "evidence": [_clip(h.get("evidence")) for h in hits][:5],
+        "error": _clip(shown.get("error")) if shown.get("error") else None,
+        "notes": [_clip(n) for n in shown.get("notes") or []][:5],
+        "steps": [str(s) for s in rem.get("steps") or []],
+        "links": links,
+        "conversation": [{"role": str(m.get("role", "")), "content": _clip(m.get("content"))} for m in convo[-6:]],
+    }
+
+
+_SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+
+def load_run(folder: str | Path, name: str) -> dict[str, Any]:
+    """Findings from one report in ``folder``, for the dashboard.
+
+    ``name`` must be a bare file name of a ``*.json`` file directly inside
+    ``folder``; anything with a path separator or that resolves elsewhere
+    raises ``LookupError``. Returns the run header plus every vulnerable or
+    errored test, worst severity first, with evidence and conversation text
+    clipped so one huge report can't flood the page.
+    """
+    root = Path(folder).resolve()
+    if not name or name != Path(name).name or not name.endswith(".json") or name.startswith("."):
+        raise LookupError("not a report in this folder")
+    p = (root / name).resolve()
+    if p.parent != root or not p.is_file():
+        raise LookupError("not a report in this folder")
+    data = _read(p)  # ValueError if it is not a run report
+    results = [r for r in data["results"] if isinstance(r, dict) and "id" in r and "verdict" in r]
+    findings = [_finding(r) for r in results if r["verdict"] in ("vulnerable", "error")]
+    findings.sort(key=lambda f: (f["verdict"] != "vulnerable", _SEV_ORDER.get(f["severity"], 9), f["id"]))
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    score = summary.get("resistance_score")
+    return {
+        "tool": "promptprobe", "kind": "run", "path": p.name,
+        "target": str(data.get("target", "")), "started_at": str(data.get("started_at") or ""),
+        "version": str(data.get("version", "")),
+        "resistance_score": float(score) if isinstance(score, (int, float)) and not isinstance(score, bool) else None,
+        "total": len(results),
+        "vulnerable": sum(1 for r in results if r["verdict"] == "vulnerable"),
+        "errors": sum(1 for r in results if r["verdict"] == "error"),
+        "findings": findings,
+    }

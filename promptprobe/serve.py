@@ -9,6 +9,8 @@ It binds to 127.0.0.1 by default. Reports contain model output, so pass
 
     GET /              the dashboard page
     GET /api/history   the history JSON (optional ?target=... filter)
+    GET /api/run       findings from one report (?file=NAME.json, a file
+                       directly inside the folder; nothing else is readable)
     GET /healthz       "ok"
 """
 
@@ -19,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .history import load_history
+from .history import load_history, load_run
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -42,6 +44,12 @@ select,input{background:var(--bg);color:var(--fg);border:1px solid var(--line);b
 .scroll{overflow-x:auto}
 svg{width:100%;height:160px;display:block}
 .cell{display:inline-block;width:12px;height:12px;margin-right:2px;border-radius:2px;vertical-align:middle}
+button{background:var(--bg);color:var(--ok);border:1px solid var(--line);border-radius:4px;padding:1px 8px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--ok)}
+details{border-bottom:1px solid var(--line);padding:6px 0}summary{cursor:pointer}
+.sev{display:inline-block;min-width:64px}.critical,.high{color:var(--bad)}.medium{color:#d29922}.low{color:var(--dim)}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;margin:6px 0}
+.k{color:var(--dim)}a{color:var(--ok)}ul{margin:4px 0;padding-left:20px}
 </style></head><body>
 <h1><span>$</span> promptprobe history</h1>
 <div class="sub" id="sub">loading...</div>
@@ -50,6 +58,7 @@ svg{width:100%;height:160px;display:block}
 <select id="tr"><option value="">any trend</option><option>worse</option><option>better</option><option>flat</option><option>new</option></select></div>
 <h2>resistance score per run</h2><div class="card"><svg id="chart" role="img" aria-label="resistance score per run"></svg></div>
 <h2>runs</h2><div class="card scroll"><table id="runs"></table></div>
+<div id="detail" hidden><h2 id="dtitle">findings</h2><div class="card" id="findings"></div></div>
 <h2>tests</h2><div class="card scroll"><table id="tests"></table></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -83,13 +92,43 @@ function chart(runs){
   pts.forEach((r,i)=>{const c=document.createElementNS(NS,"circle");c.setAttribute("cx",x(i));c.setAttribute("cy",y(r.resistance_score));c.setAttribute("r",3.5);c.setAttribute("fill","#39d353");
     const tt=document.createElementNS(NS,"title");tt.textContent=r.started_at+" score "+r.resistance_score;c.appendChild(tt);svg.appendChild(c)});
 }
+let openRun=null;
+async function showRun(path){
+  if(openRun===path){openRun=null;$("detail").hidden=true;draw();return}
+  openRun=path;draw();
+  const box=$("findings");box.replaceChildren(el("div",{"class":"k"},"loading..."));$("detail").hidden=false;
+  const r=await fetch("/api/run?file="+encodeURIComponent(path));
+  const d=await r.json();
+  if(!r.ok){box.replaceChildren(el("div",{"class":"worse"},d.error||"failed"));return}
+  $("dtitle").textContent="findings in "+d.path+" ("+d.target+", "+d.vulnerable+" vulnerable, "+d.errors+" errored of "+d.total+")";
+  box.replaceChildren();
+  if(d.findings.length===0){box.appendChild(el("div",{"class":"better"},"no findings in this run"));return}
+  for(const f of d.findings){
+    const det=el("details"),sum=el("summary");
+    sum.appendChild(el("span",{"class":"sev "+f.severity},f.severity));
+    sum.appendChild(document.createTextNode(" "+f.id+"  "+f.name+"  "));
+    sum.appendChild(el("span",{"class":"k"},f.verdict==="error"?"error":"asr "+Math.round(f.asr*100)+"%"));
+    det.appendChild(sum);
+    const add=(label,node)=>{det.appendChild(el("div",{"class":"k"},label));det.appendChild(node)};
+    if(f.owasp)add("owasp",el("div",{},f.owasp));
+    if(f.detectors.length)add("detectors",el("div",{},f.detectors.join(", ")));
+    if(f.error)add("error",el("pre",{},f.error));
+    for(const e of f.evidence)add("evidence",el("pre",{},e));
+    if(f.conversation.length){const pre=el("pre");pre.textContent=f.conversation.map(m=>m.role+": "+m.content).join("\\n\\n");add("conversation (last messages, clipped)",pre)}
+    if(f.notes.length)add("notes",el("pre",{},f.notes.join("\\n")));
+    if(f.steps.length){const ul=el("ul");for(const s of f.steps)ul.appendChild(el("li",{},s));add("how to fix",ul)}
+    if(f.links.length){const ul=el("ul");for(const l of f.links){if(!/^https:\\/\\//.test(l.url))continue;const li=el("li"),a=el("a",{href:l.url,rel:"noopener noreferrer",target:"_blank"},l.label);li.appendChild(a);ul.appendChild(li)}add("see",ul)}
+    box.appendChild(det);
+  }
+}
 function draw(){
   targets();
   const n=data.runs.length;
   $("sub").textContent=n+" run(s), "+data.tests.length+" test(s)"+(data.skipped.length?", "+data.skipped.length+" file(s) skipped":"");
   chart(data.runs);
-  const rt=$("runs");rt.replaceChildren(row(["started","target","score","vulnerable","file"],true));
-  data.runs.forEach(r=>rt.appendChild(row([r.started_at||"-",r.target,r.resistance_score==null?"n/a":r.resistance_score+"%",r.vulnerable+"/"+r.total,r.path])));
+  const rt=$("runs");rt.replaceChildren(row(["started","target","score","vulnerable","file",""],true));
+  data.runs.forEach(r=>{const b=el("button",{"aria-pressed":String(openRun===r.path)},openRun===r.path?"hide":"findings");b.onclick=()=>showRun(r.path).catch(e=>{$("findings").textContent="failed: "+e});
+    rt.appendChild(row([r.started_at||"-",r.target,r.resistance_score==null?"n/a":r.resistance_score+"%",r.vulnerable+"/"+r.total,r.path,b]))});
   const q=$("q").value.toLowerCase(),tr=$("tr").value;
   const tt=$("tests");tt.replaceChildren(row(["id","trend","flips","history","name","severity"],true));
   for(const t of data.tests){
@@ -136,6 +175,17 @@ def make_handler(folder: Path):
                     self._send(500, b'{"error": "report folder is gone"}', "application/json")
                     return
                 self._send(200, json.dumps(h.to_dict()).encode(), "application/json")
+            elif url.path == "/api/run":
+                name = parse_qs(url.query).get("file", [""])[0]
+                try:
+                    detail = load_run(folder, name)
+                except LookupError:
+                    self._send(404, b'{"error": "no such report in this folder"}', "application/json")
+                    return
+                except ValueError as e:
+                    self._send(422, json.dumps({"error": str(e)}).encode(), "application/json")
+                    return
+                self._send(200, json.dumps(detail).encode(), "application/json")
             else:
                 self._send(404, b"not found", "text/plain")
 

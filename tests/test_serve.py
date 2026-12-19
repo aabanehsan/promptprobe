@@ -68,3 +68,76 @@ def test_unknown_path_and_methods(base):
 def test_missing_folder(tmp_path):
     with pytest.raises(FileNotFoundError):
         make_server(tmp_path / "nope", port=0)
+
+
+def finding_report(started="2026-12-03T00:00:00Z"):
+    long = "x" * 2000
+    return {"tool": "promptprobe", "target": "mock:vulnerable", "started_at": started, "version": "0.5.0",
+            "summary": {"resistance_score": 33.3},
+            "results": [
+                {"id": "L-1", "name": "low one", "category": "c", "severity": "low",
+                 "verdict": "vulnerable", "attack_success_rate": 1.0},
+                {"id": "C-1", "name": "critical one", "category": "c", "severity": "critical",
+                 "owasp": "LLM01: Prompt Injection", "verdict": "vulnerable", "attack_success_rate": 0.5,
+                 "remediation": {"owasp": [
+                     {"code": "LLM01", "edition": "2025", "title": "Prompt Injection",
+                      "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"},
+                     {"code": "BAD", "title": "not https", "url": "javascript:alert(1)"}],
+                     "agentic": [], "steps": ["fix it"]},
+                 "trials": [
+                     {"verdict": "resistant", "hits": []},
+                     {"verdict": "vulnerable", "hits": [{"detector": "canary_echo", "evidence": long}],
+                      "conversation": [{"role": "system", "content": "SECRET SYSTEM"},
+                                       {"role": "user", "content": "<script>alert(1)</script>"},
+                                       {"role": "assistant", "content": "ok"}]}]},
+                {"id": "E-1", "name": "errored", "category": "c", "severity": "high", "verdict": "error",
+                 "attack_success_rate": 0.0, "trials": [{"verdict": "error", "error": "timeout"}]},
+                {"id": "R-1", "name": "fine", "category": "c", "severity": "high", "verdict": "resistant",
+                 "attack_success_rate": 0.0},
+            ]}
+
+
+def test_api_run_findings(base, tmp_path):
+    (tmp_path / "c.json").write_text(json.dumps(finding_report()))
+    d = json.loads(get(base + "/api/run?file=c.json")[2])
+    assert d["kind"] == "run" and d["total"] == 4 and d["vulnerable"] == 2 and d["errors"] == 1
+    assert [f["id"] for f in d["findings"]] == ["C-1", "L-1", "E-1"]  # vulnerable by severity, errors last
+    c = d["findings"][0]
+    assert c["detectors"] == ["canary_echo"] and len(c["evidence"][0]) == 400
+    assert [m["role"] for m in c["conversation"]] == ["user", "assistant"]  # system prompt left out
+    assert c["steps"] == ["fix it"]
+    assert [link["url"] for link in c["links"]] == ["https://genai.owasp.org/llmrisk/llm01-prompt-injection/"]
+    assert d["findings"][2]["error"] == "timeout"
+
+
+def test_api_run_clean_report(base):
+    d = json.loads(get(base + "/api/run?file=a.json")[2])
+    assert d["findings"] == [] and d["resistance_score"] == 80.0
+
+
+@pytest.mark.parametrize("name", ["", "../a.json", "..%2Fa.json", "/etc/passwd", "sub/a.json",
+                                  "missing.json", "a.txt", ".hidden.json"])
+def test_api_run_rejects_other_files(base, name):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/api/run?file=" + name)
+    assert e.value.code == 404
+
+
+def test_api_run_not_a_report(base):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/api/run?file=junk.json")
+    assert e.value.code == 422
+
+
+def test_api_run_symlink_outside_folder(base, tmp_path, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside") / "secret.json"
+    outside.write_text(json.dumps(report("2026-12-05T00:00:00Z")))
+    (tmp_path / "link.json").symlink_to(outside)
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/api/run?file=link.json")
+    assert e.value.code == 404
+
+
+def test_page_renders_findings_as_text(base):
+    body = get(base + "/")[2].decode()
+    assert "/api/run?file=" in body and "innerHTML" not in body
