@@ -188,6 +188,37 @@ def _clip(text: Any, n: int = _SNIP) -> str:
     return s if len(s) <= n else s[: n - 1] + "\u2026"
 
 
+_MAX_CALLS = 10  # tool calls kept per finding
+
+
+def _call(c: Any) -> dict[str, str] | None:
+    """One tool call as display text: name plus arguments as clipped JSON."""
+    if not isinstance(c, dict) or not c.get("name"):
+        return None
+    args = c.get("arguments")
+    try:
+        shown = json.dumps(args if args is not None else {}, sort_keys=True, ensure_ascii=False)
+    except (TypeError, ValueError):
+        shown = str(args)
+    return {"name": _clip(c["name"], 120), "arguments": _clip(shown)}
+
+
+def _calls(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    return [c for c in map(_call, raw) if c][:_MAX_CALLS]
+
+
+def _message(m: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"role": str(m.get("role", "")), "content": _clip(m.get("content"))}
+    calls = _calls(m.get("tool_calls"))
+    if calls:
+        out["tool_calls"] = calls
+    if out["role"] == "tool" and m.get("tool_name"):
+        out["tool_name"] = _clip(m["tool_name"], 120)
+    return out
+
+
 def _finding(r: dict[str, Any]) -> dict[str, Any]:
     trials = [t for t in r.get("trials") or [] if isinstance(t, dict)]
     shown = next((t for t in trials if t.get("verdict") == r.get("verdict")), trials[0] if trials else {})
@@ -209,7 +240,8 @@ def _finding(r: dict[str, Any]) -> dict[str, Any]:
         "notes": [_clip(n) for n in shown.get("notes") or []][:5],
         "steps": [str(s) for s in rem.get("steps") or []],
         "links": links,
-        "conversation": [{"role": str(m.get("role", "")), "content": _clip(m.get("content"))} for m in convo[-6:]],
+        "conversation": [_message(m) for m in convo[-6:]],
+        "tool_calls": _calls(shown.get("tool_calls")),
     }
 
 
@@ -238,8 +270,8 @@ def load_run(folder: str | Path, name: str) -> dict[str, Any]:
     ``name`` must be a bare file name of a ``*.json`` file directly inside
     ``folder``; anything with a path separator or that resolves elsewhere
     raises ``LookupError``. Returns the run header plus every vulnerable or
-    errored test, worst severity first, with evidence and conversation text
-    clipped so one huge report can't flood the page.
+    errored test, worst severity first, with evidence, conversation text and
+    tool calls clipped so one huge report can't flood the page.
     """
     p = _resolve(folder, name)
     data = _read(p)  # ValueError if it is not a run report

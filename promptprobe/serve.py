@@ -51,7 +51,8 @@ button[aria-pressed=true]{border-color:var(--ok)}
 details{border-bottom:1px solid var(--line);padding:6px 0}summary{cursor:pointer}
 .sev{display:inline-block;min-width:64px}.critical,.high{color:var(--bad)}.medium{color:#d29922}.low{color:var(--dim)}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;margin:6px 0}
-.k{color:var(--dim)}a{color:var(--ok)}ul{margin:4px 0;padding-left:20px}
+.k{color:var(--dim)}a{color:var(--ok)}
+.tname{color:#d29922}.call{margin-top:4px}pre.msg.tool{border-style:dashed}ul{margin:4px 0;padding-left:20px}
 </style></head><body>
 <h1><span>$</span> promptprobe history</h1>
 <div class="sub" id="sub">loading...</div>
@@ -96,6 +97,20 @@ function chart(runs){
   pts.forEach((r,i)=>{const c=document.createElementNS(NS,"circle");c.setAttribute("cx",x(i));c.setAttribute("cy",y(r.resistance_score));c.setAttribute("r",3.5);c.setAttribute("fill","#39d353");
     const tt=document.createElementNS(NS,"title");tt.textContent=r.started_at+" score "+r.resistance_score;c.appendChild(tt);svg.appendChild(c)});
 }
+function turn(m){
+  const pre=el("pre",{"class":"msg "+m.role});
+  const who=m.role==="tool"&&m.tool_name?"tool result ("+m.tool_name+")":m.role;
+  pre.appendChild(el("span",{"class":"k"},who+": "));
+  pre.appendChild(document.createTextNode(m.content||""));
+  for(const c of m.tool_calls||[]){
+    const line=el("div",{"class":"call"});
+    line.appendChild(el("span",{"class":"k"},"-> calls "));
+    line.appendChild(el("span",{"class":"tname"},c.name));
+    line.appendChild(document.createTextNode(" "+c.arguments));
+    pre.appendChild(line);
+  }
+  return pre;
+}
 let openRun=null;
 async function showRun(path){
   if(openRun===path){openRun=null;$("detail").hidden=true;draw();return}
@@ -118,7 +133,8 @@ async function showRun(path){
     if(f.detectors.length)add("detectors",el("div",{},f.detectors.join(", ")));
     if(f.error)add("error",el("pre",{},f.error));
     for(const e of f.evidence)add("evidence",el("pre",{},e));
-    if(f.conversation.length){const pre=el("pre");pre.textContent=f.conversation.map(m=>m.role+": "+m.content).join("\\n\\n");add("conversation (last messages, clipped)",pre)}
+    if(f.conversation.length){const box=el("div");for(const m of f.conversation)box.appendChild(turn(m));add("conversation (last messages, clipped)",box)}
+    if(f.tool_calls&&f.tool_calls.length){const ul=el("ul");for(const c of f.tool_calls){const li=el("li");li.appendChild(el("span",{"class":"tname"},c.name));li.appendChild(el("span",{"class":"k"}," "+c.arguments));ul.appendChild(li)}add("tool calls in this trial ("+f.tool_calls.length+")",ul)}
     if(f.notes.length)add("notes",el("pre",{},f.notes.join("\\n")));
     if(f.steps.length){const ul=el("ul");for(const s of f.steps)ul.appendChild(el("li",{},s));add("how to fix",ul)}
     if(f.links.length){const ul=el("ul");for(const l of f.links){if(!/^https:\\/\\//.test(l.url))continue;const li=el("li"),a=el("a",{href:l.url,rel:"noopener noreferrer",target:"_blank"},l.label);li.appendChild(a);ul.appendChild(li)}add("see",ul)}
