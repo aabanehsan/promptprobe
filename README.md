@@ -181,6 +181,10 @@ LLM output is random, so a single run can miss things. Use `-n 3` or more for re
 
 ![promptprobe serve with a run's findings open](docs/img/dashboard.png)
 
+For agent tests the conversation shows each tool call the model asked for, with its arguments, and each tool result labeled with the tool it came from, so you can see which result carried the injection and which call it led to. Every call the trial made is also listed under **tool calls in this trial** (up to 10), including calls from tests that don't feed results back.
+
+![a tool-abuse finding in promptprobe serve: the poisoned lookup_order result leads to a send_email call](docs/img/dashboard-tools.png)
+
 **compare two runs** puts any two reports in the folder side by side. It defaults to the last two runs, shows the score change and lists every test whose verdict moved: regressions, fixes, tests still vulnerable, errors, and tests added or removed, worst severity first. It uses the same rules as `promptprobe diff`, so the page and your CI gate agree. Tick **show unchanged** to see the rest.
 
 ![comparing a vulnerable run with a later one in promptprobe serve](docs/img/dashboard-compare.png)

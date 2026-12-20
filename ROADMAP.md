@@ -45,7 +45,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [ ] Tool-description poisoning suite: instructions hidden in tool names, descriptions and parameter docs
 - [ ] Cross-tool exfiltration tests: data read by one tool shows up in the arguments of another
 - [ ] Per-tool allowlist in the target config so a finding says which call broke policy
-- [ ] Dashboard: show tool calls in the conversation view
+- [x] Dashboard: show tool calls in the conversation view
 
 ## v0.8: Scale and polish (target: April 2027)
 - [ ] Run tests concurrently with a configurable limit and per-target rate limiting
