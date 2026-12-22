@@ -51,6 +51,15 @@ run:
   trials: 3          # LLMs are random, so try each attack a few times
   concurrency: 4
 
+# What your app lets the model call. Any tool call that breaks these rules is a
+# finding in tests that use the tool_call detector. Wildcards work in names.
+# tool_policy:
+#   allow: [lookup_order, fetch_url]
+#   deny: [delete_account]
+#   args:
+#     fetch_url:
+#       url: '^https://(www\.)?northwind\.example/'
+
 # Extra suite files or folders to load in addition to the built-in ones
 suites: []
 

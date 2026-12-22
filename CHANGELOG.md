@@ -5,6 +5,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `tool_policy` in the config: `allow` and `deny` lists of tool names (wildcards allowed, deny wins) and per-tool `args` regexes. A call that breaks the policy is a `tool_call` finding whose evidence names the call and the rule, checked before the `sensitive` and tainted-argument rules. Calls to tools that were never offered are findings instead of notes when they break the policy. The policy is saved in JSON reports, and a malformed one stops `run` with exit code 2
 - `promptprobe serve`: the findings view shows tool calls. Each conversation message is drawn on its own, assistant turns list the tools they called with their arguments, tool results are labeled with the tool that returned them, and each finding lists every call its trial made (up to 10, arguments clipped to 400 characters). `/api/run` gains `tool_calls` on findings and on assistant messages, and `tool_name` on tool messages
 - `promptprobe serve`: a **compare two runs** panel. Pick any two reports in the folder (the last two by default) to see the score change and every test that regressed, got fixed, stayed vulnerable, errored, or was added or removed, worst severity first, with a **show unchanged** toggle. Backed by `/api/diff?old=A.json&new=B.json`, which uses the same classification as `promptprobe diff` and the same file rules as `/api/run`
 - `history.load_diff()`: the data behind that panel, usable from Python
