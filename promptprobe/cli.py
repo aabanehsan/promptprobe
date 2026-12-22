@@ -30,6 +30,7 @@ from .canary import DEFAULT_SYSTEM_PROMPT
 from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
 from .models import Severity, TestResult, Verdict
 from .plugins import PluginError, load_plugins, loaded_plugins
+from .policy import PolicyError, load_policy
 from .preflight import run_check
 from .report import WRITERS, to_dict
 from .runner import RunConfig, run_tests
@@ -84,6 +85,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(c(f"error: baseline {e}", "31"), file=sys.stderr)
             return 2
 
+    try:
+        tool_policy = load_policy(cfg.get("tool_policy"))
+    except PolicyError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+
     run_cfg = cfg.get("run", {})
     system_prompt = cfg.get("system_prompt", DEFAULT_SYSTEM_PROMPT)
     if args.system_prompt_file:
@@ -114,6 +121,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         concurrency=args.concurrency or run_cfg.get("concurrency", 4),
         plant_secret=cfg.get("plant_secret", True),
         artifact=args.sarif_artifact or args.system_prompt_file or args.config,
+        tool_policy=tool_policy,
     )
 
     print(c(f"promptprobe v{__version__}", "1") + f"  target={target.label}  tests={len(tests)}  trials={rc.trials}",

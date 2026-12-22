@@ -32,6 +32,7 @@ def to_dict(report: RunReport) -> dict:
         "started_at": report.started_at,
         "finished_at": report.finished_at,
         "settings": {"trials": report.config.trials, "concurrency": report.config.concurrency},
+        **({"tool_policy": report.config.tool_policy.to_dict()} if report.config.tool_policy else {}),
         "system_prompt": report.config.system_prompt,
         "plugins": [p.to_dict() for p in loaded_plugins()],
         "summary": report.summary(),

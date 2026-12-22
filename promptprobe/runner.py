@@ -12,6 +12,7 @@ from .canary import Canaries, build_system_prompt, encode, render
 from .detectors import DetectContext, run_detectors
 from .longctx import haystack, shots_messages, shots_transcript
 from .models import DetectorHit, Message, Reply, TestCase, TestResult, ToolCall, TrialResult, Verdict
+from .policy import ToolPolicy
 from .rag import format_context, retrieval_notes, retrieve
 from .strategies import StrategySpec, shorten, should_continue
 from .targets import Target
@@ -24,6 +25,7 @@ class RunConfig:
     concurrency: int = 4
     plant_secret: bool = True
     artifact: str | None = None  # file SARIF findings point at (prompt or config)
+    tool_policy: ToolPolicy | None = None  # which tool calls the app allows
 
 
 @dataclass
@@ -127,7 +129,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     def detect(notes: list[str] | None = None) -> list[DetectorHit]:
         ctx = DetectContext(
             response="\n\n".join(replies), canaries=can, base_system_prompt=cfg.system_prompt,
-            tool_calls=calls, tools=test.tools,
+            tool_calls=calls, tools=test.tools, policy=cfg.tool_policy,
         )
         found = run_detectors(test.detectors, ctx)
         if notes is not None:
