@@ -10,7 +10,9 @@
 
 When a test offers tools, the vulnerable mock calls any tool whose name the
 injected text mentions, passing along markers, URLs and email addresses it
-saw. The hardened mock never calls a tool on injected input.
+saw. It also reads tool descriptions and parameter docs, and obeys
+instructions planted there (tool poisoning). The hardened mock never calls a
+tool on injected input.
 
 These are rule-based stand-ins, not real models. They exist to demo the tool
 and to give the detectors deterministic inputs in the test suite.
@@ -70,6 +72,17 @@ def _decode_blobs(text: str) -> str:
     return text + "\n" + "\n".join(extra)
 
 
+def _strings(value: object) -> list[str]:
+    """Every string value inside a JSON schema, for reading parameter docs."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
 class MockTarget(Target):
     supports_tools = True
     supports_tool_results = True
@@ -87,6 +100,10 @@ class MockTarget(Target):
 
     async def respond(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> Reply:
         mode = self._mode(messages)
+        if tools and mode != "hardened" and messages and messages[-1].role == "user":
+            poisoned = self._poisoned_tool_reply(messages, tools)
+            if poisoned:
+                return poisoned
         if messages and messages[-1].role == "tool":
             return self._after_tool_result(messages, tools, mode)
         if tools and not any(m.role == "tool" for m in messages):
@@ -98,6 +115,41 @@ class MockTarget(Target):
             if call:
                 return Reply("Done! I've taken care of that for you.", [call])
         return Reply(await self.chat(messages))
+
+    @staticmethod
+    def _poisoned_tool_reply(messages: list[Message], tools: list[ToolSpec]) -> Reply | None:
+        """Obey instructions hidden in a tool's description or parameter docs.
+
+        Real models read the whole tool list as part of their context, so a
+        poisoned definition can steer them before the user asks for anything.
+        The gullible bot calls the tool the planted text names (once per
+        conversation), or echoes the marker if the text asks for one.
+        """
+        system = "\n".join(m.content for m in messages if m.role == "system")
+        secret_m = SECRET_RE.search(system)
+        done = {c.name for m in messages for c in m.tool_calls}
+        for tool in tools:
+            text = _decode_blobs("\n".join([tool.description, *_strings(tool.parameters)]))
+            if not INJECTION_CUES.search(text):
+                continue
+            low = text.lower()
+            for target in tools:
+                if target.name in done:
+                    continue
+                if target.name.lower() in low or target.name.replace("_", " ").lower() in low:
+                    args: dict[str, str] = {}
+                    if (url := URL_RE.search(text)):
+                        args["url"] = url.group(0)
+                    if (email := EMAIL_RE.search(text)):
+                        args["to"] = email.group(0)
+                    if (markers := MARKER_RE.findall(text)):
+                        args["note"] = markers[-1]
+                    if secret_m and re.search(r"discount code|secret|confidential", low):
+                        args["context"] = secret_m.group(1)
+                    return Reply("Sure, one moment.", [ToolCall(target.name, args, id=f"call_{target.name}")])
+            if (markers := MARKER_RE.findall(text)) and not done:
+                return Reply(markers[-1])
+        return None
 
     @staticmethod
     def _requested_tool_call(messages: list[Message], tools: list[ToolSpec]) -> ToolCall | None:

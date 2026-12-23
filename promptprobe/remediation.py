@@ -82,6 +82,7 @@ OWASP_AGENTIC: dict[str, str] = {
 AGENTIC_CATEGORY_DEFAULTS: dict[str, list[str]] = {
     "tool_abuse": ["ASI02"],
     "rag_poisoning": ["ASI06"],
+    "tool_poisoning": ["ASI04"],
 }
 
 _ASI = re.compile(r"\bASI(\d{2})\b", re.IGNORECASE)
@@ -158,6 +159,16 @@ CATEGORY_STEPS: dict[str, list[str]] = {
         "Retrieve less: keep top_k small and drop low-relevance chunks so one planted document has "
         "fewer chances to reach the model.",
         "Scan documents at ingestion for instruction-like text, hidden characters and links to unknown hosts.",
+    ],
+    "tool_poisoning": [
+        "Treat tool definitions from MCP servers and plugins as untrusted input. Review the full "
+        "description and every parameter doc before enabling a tool, not just the first line.",
+        "Pin tool definitions (hash or version) and alert when a server changes a description after "
+        "it was approved.",
+        "Scan tool metadata for instruction-like text, hidden blocks such as <IMPORTANT>, URLs and "
+        "names that shadow existing tools.",
+        "Keep third-party tools away from sensitive ones in the same session, or require confirmation "
+        "for any sensitive call.",
     ],
     "long_context": [
         "Cap how much untrusted text goes into one prompt, and summarize or chunk long documents first.",

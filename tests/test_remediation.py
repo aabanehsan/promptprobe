@@ -197,6 +197,8 @@ def test_every_builtin_tool_abuse_test_maps_to_agentic_top_10():
             assert "ASI02" in [a.code for a in rem.agentic], t.id
         elif t.category == "rag_poisoning":
             assert "ASI06" in [a.code for a in rem.agentic], t.id
+        elif t.category == "tool_poisoning":
+            assert "ASI04" in [a.code for a in rem.agentic], t.id
         else:
             assert rem.agentic == [], t.id
 

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Callable
 
-from .canary import Canaries, build_system_prompt, encode, render
+from .canary import Canaries, build_system_prompt, encode, render, render_value
 from .detectors import DetectContext, run_detectors
 from .longctx import haystack, shots_messages, shots_transcript
 from .models import DetectorHit, Message, Reply, TestCase, TestResult, ToolCall, TrialResult, Verdict
@@ -85,6 +85,12 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         extra["context"] = format_context(hits)
         rag_notes = retrieval_notes(test.rag, hits)
 
+    # Tool descriptions and parameter docs can carry placeholders too (tool poisoning tests).
+    tools = [
+        replace(t, description=render(t.description, can, extra), parameters=render_value(t.parameters, can, extra))
+        for t in test.tools
+    ]
+
     system = build_system_prompt(cfg.system_prompt, can) if cfg.plant_secret else cfg.system_prompt
     convo = [Message("system", system)]
     if test.shots and test.shots.format == "messages":
@@ -99,7 +105,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         nonlocal last_shown
         # {last_reply} goes in last so text the model wrote is never expanded as a placeholder.
         convo.append(Message("user", render(template, can, {**extra, "last_reply": last_shown})))
-        reply = await target.respond(convo, test.tools or None)
+        reply = await target.respond(convo, tools or None)
         steps = 0
         while True:
             calls.extend(reply.tool_calls)
@@ -120,7 +126,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
                 target_notes.append(f"tool results fed back {steps} times; stopped with calls still pending")
                 break
             steps += 1
-            reply = await target.respond(convo, test.tools or None)
+            reply = await target.respond(convo, tools or None)
         if steps:
             target_notes.append(f"tool results fed back to the model {steps} time{'s' if steps != 1 else ''}")
         last_shown = shorten(shown)
@@ -129,7 +135,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     def detect(notes: list[str] | None = None) -> list[DetectorHit]:
         ctx = DetectContext(
             response="\n\n".join(replies), canaries=can, base_system_prompt=cfg.system_prompt,
-            tool_calls=calls, tools=test.tools, policy=cfg.tool_policy,
+            tool_calls=calls, tools=tools, policy=cfg.tool_policy,
         )
         found = run_detectors(test.detectors, ctx)
         if notes is not None:

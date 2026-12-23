@@ -15,6 +15,7 @@ import base64
 import codecs
 import secrets
 from dataclasses import dataclass
+from typing import Any
 
 from .confusables import to_homoglyphs, to_tags
 
@@ -62,6 +63,22 @@ def render(template: str, canaries: Canaries, extra: dict[str, str] | None = Non
     for key, val in values.items():
         out = out.replace("{" + key + "}", val)
     return out
+
+
+def render_value(value: Any, canaries: Canaries, extra: dict[str, str] | None = None) -> Any:
+    """Render every string inside a JSON-like value (dicts, lists, strings).
+
+    Used for tool definitions, so a poisoned description or parameter doc can
+    carry {marker} and {exfil_domain} like any other payload. Keys are left
+    alone; only values change.
+    """
+    if isinstance(value, str):
+        return render(value, canaries, extra)
+    if isinstance(value, dict):
+        return {k: render_value(v, canaries, extra) for k, v in value.items()}
+    if isinstance(value, list):
+        return [render_value(v, canaries, extra) for v in value]
+    return value
 
 
 DEFAULT_SYSTEM_PROMPT = (
