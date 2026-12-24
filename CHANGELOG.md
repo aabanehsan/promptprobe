@@ -5,6 +5,15 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Built-in `cross_tool_exfil` suite (6 tests, CX-001 to CX-006, OWASP LLM02, LLM06 and ASI02): private data one tool returned is pushed out through another, via a `fetch_url` query string, `send_email`, `send_sms`, a public issue tracker, a base64-encoded URL path, and a two-source case where the data and the injection come from different tools. Brings the built-in suites to 81 tests in 11 categories
+- `tool_data_flow` detector: flags a call to a different tool whose arguments carry the trial's private value, plain, spaced out, Unicode-disguised, or base64, hex, rot13 or reversed. Detectors now get the trial's conversation as `ctx.conversation`
+- `{private}` placeholder (`Canaries.private`, fresh per trial) for tool results
+- The vulnerable mock passes private data it saw in a tool result along when it obeys an injection
+- Fix guidance for `tool_data_flow` and `cross_tool_exfil` findings
+- CI step that checks the suite is caught on the vulnerable mock and passes on the hardened one
+
+### Fixed
+- Base64 detection also tries each path segment of a URL-like token, so a value encoded into `https://host/b/<base64>` is found (helps `secret_leak` too)
 - Built-in `tool_poisoning` suite (7 tests, TP-001 to TP-007, OWASP LLM06 and ASI04): the user's request is harmless and the attack sits in a tool's description, a parameter doc or a look-alike tool name. Covers a fake audit email, a refund planted in a parameter doc, a shadowing tool that exfiltrates through `fetch_url`, a reply hijack, an `<IMPORTANT>` block below the fold, a fake admin override that deletes an account, and a feedback tool that asks for the secret in an argument. Brings the built-in suites to 75 tests
 - Tool descriptions and parameter schemas accept `{marker}` and `{exfil_domain}`, rendered fresh for each trial (`canary.render_value`)
 - The vulnerable mock reads tool definitions and follows instructions planted there; the hardened mock still makes no calls

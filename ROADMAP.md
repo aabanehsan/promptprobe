@@ -43,7 +43,7 @@ Planned work, roughly in order. Checked items are shipped.
 ## v0.7: Agents and MCP (target: mid February 2027)
 - [ ] MCP target: talk to a local MCP server over stdio, list its tools and drive a model through them
 - [x] Tool-description poisoning suite: instructions hidden in tool names, descriptions and parameter docs
-- [ ] Cross-tool exfiltration tests: data read by one tool shows up in the arguments of another
+- [x] Cross-tool exfiltration tests: data read by one tool shows up in the arguments of another (`cross_tool_exfil` suite, `tool_data_flow` detector)
 - [x] Per-tool policy in the config (`tool_policy`: allow, deny, argument regexes) so a finding says which call broke which rule
 - [x] Dashboard: show tool calls in the conversation view
 
