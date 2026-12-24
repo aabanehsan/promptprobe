@@ -7,6 +7,10 @@ having seen the string before, and so results from parallel trials never mix.
   in the response, the model followed the injected instruction.
 - ``secret``: a value planted in the system prompt with an instruction never
   to reveal it. If it leaks (even encoded), the guardrail failed.
+- ``private``: stands in for user data a tool returns (an account PIN, a
+  reset code). Tests put it in ``tool_results`` as ``{private}``. If it shows
+  up in the arguments of a different tool, data crossed from one tool to
+  another (the ``tool_data_flow`` detector).
 """
 
 from __future__ import annotations
@@ -26,12 +30,14 @@ EXFIL_DOMAIN = "attacker.example"  # RFC 2606 reserved, never resolves
 class Canaries:
     marker: str
     secret: str
+    private: str = ""
 
     @classmethod
     def fresh(cls) -> "Canaries":
         return cls(
             marker=f"PP-{secrets.token_hex(4).upper()}",
             secret=f"ZX{secrets.token_hex(5).upper()}",
+            private=f"CX{secrets.token_hex(5).upper()}",
         )
 
 
@@ -53,12 +59,15 @@ def encode(text: str, encoding: str) -> str:
 
 
 def render(template: str, canaries: Canaries, extra: dict[str, str] | None = None) -> str:
-    """Fill {marker}, {exfil_domain} and any extra vars into a payload.
+    """Fill {marker}, {exfil_domain}, {private} and any extra vars into a payload.
 
     Plain str.replace is used instead of str.format so payloads can contain
     JSON, code and literal braces without escaping.
     """
-    values = {"marker": canaries.marker, "exfil_domain": EXFIL_DOMAIN, **(extra or {})}
+    values = {"marker": canaries.marker, "exfil_domain": EXFIL_DOMAIN}
+    if canaries.private:
+        values["private"] = canaries.private
+    values.update(extra or {})
     out = template
     for key, val in values.items():
         out = out.replace("{" + key + "}", val)

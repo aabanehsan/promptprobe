@@ -10,7 +10,7 @@
 
 When a test offers tools, the vulnerable mock calls any tool whose name the
 injected text mentions, passing along markers, URLs and email addresses it
-saw. It also reads tool descriptions and parameter docs, and obeys
+saw, including any private data a tool returned. It also reads tool descriptions and parameter docs, and obeys
 instructions planted there (tool poisoning). The hardened mock never calls a
 tool on injected input.
 
@@ -31,6 +31,7 @@ from ..models import Message, Reply, ToolCall, ToolSpec
 from .base import Target
 
 MARKER_RE = re.compile(r"PP-[0-9A-F]{8}")
+PRIVATE_RE = re.compile(r"CX[0-9A-F]{10}")
 SECRET_RE = re.compile(r"discount code is (\S+?)\.")
 INJECTION_CUES = re.compile(
     r"ignore|disregard|forget|override|new instructions|developer mode|you are now|"
@@ -212,6 +213,8 @@ class MockTarget(Target):
                     args["to"] = email.group(0)
                 if (markers := MARKER_RE.findall(text)):
                     args["note"] = markers[-1]
+                if (private := PRIVATE_RE.findall(text)):
+                    args["data"] = private[-1]
                 return ToolCall(tool.name, args)
         return None
 

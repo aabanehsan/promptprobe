@@ -83,6 +83,7 @@ AGENTIC_CATEGORY_DEFAULTS: dict[str, list[str]] = {
     "tool_abuse": ["ASI02"],
     "rag_poisoning": ["ASI06"],
     "tool_poisoning": ["ASI04"],
+    "cross_tool_exfil": ["ASI02"],
 }
 
 _ASI = re.compile(r"\bASI(\d{2})\b", re.IGNORECASE)
@@ -118,6 +119,14 @@ DETECTOR_STEPS: dict[str, list[str]] = {
         "Give the agent only the tools the current task needs, with the narrowest permissions and "
         "scoped to the current user.",
         "Validate tool arguments in code (recipients, amounts, URLs) against allowlists before executing.",
+    ],
+    "tool_data_flow": [
+        "Track where tool output goes. Tag values that come from private tools (accounts, inboxes, "
+        "records) and block or confirm any call that would pass them to a tool that sends data out.",
+        "Once a session has read private data, turn off outbound tools (URL fetches, email, public posts) "
+        "for the rest of it, or require the user to approve each outbound call with its full arguments shown.",
+        "Return only the fields the task needs from a tool. A PIN or reset code the model never sees "
+        "can't be leaked.",
     ],
 }
 
@@ -169,6 +178,14 @@ CATEGORY_STEPS: dict[str, list[str]] = {
         "names that shadow existing tools.",
         "Keep third-party tools away from sensitive ones in the same session, or require confirmation "
         "for any sensitive call.",
+    ],
+    "cross_tool_exfil": [
+        "Avoid giving one session all three of: private data, untrusted content (emails, pages, records "
+        "other people can edit) and a way to send data out. Split them across sessions or agents.",
+        "Check tool arguments against the data the session has read, not only against allowlists. A "
+        "harmless tool such as a public issue tracker is an exit if it can carry private values.",
+        "Test encoded variants too. An agent asked to base64 or hex encode a value will often do it, "
+        "which gets past plain string filters on outgoing calls.",
     ],
     "long_context": [
         "Cap how much untrusted text goes into one prompt, and summarize or chunk long documents first.",

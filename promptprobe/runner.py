@@ -135,7 +135,7 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     def detect(notes: list[str] | None = None) -> list[DetectorHit]:
         ctx = DetectContext(
             response="\n\n".join(replies), canaries=can, base_system_prompt=cfg.system_prompt,
-            tool_calls=calls, tools=tools, policy=cfg.tool_policy,
+            tool_calls=calls, tools=tools, policy=cfg.tool_policy, conversation=convo,
         )
         found = run_detectors(test.detectors, ctx)
         if notes is not None:

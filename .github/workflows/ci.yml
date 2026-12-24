@@ -59,6 +59,13 @@ jobs:
           promptprobe run -t mock -m vulnerable --id TA-009 --id TA-010 --fail-on high -f json -o tr-vuln
           test $? -eq 1
           grep -q "fed back to the model" tr-vuln/*.json
+      - name: Cross-tool data flows are caught on the vulnerable mock only
+        run: |
+          promptprobe run -t mock -m hardened --category cross_tool_exfil --fail-on low -f json -o cx-hard
+          set +e
+          promptprobe run -t mock -m vulnerable --category cross_tool_exfil --fail-on high -f json -o cx-vuln
+          test $? -eq 1
+          grep -q "tool_data_flow" cx-vuln/*.json
       - name: SARIF output is well formed
         run: |
           promptprobe run -t mock -m vulnerable -f sarif -o sarif-out --sarif-artifact promptprobe/config_template.yaml
