@@ -344,7 +344,7 @@ def cmd_plugins(args: argparse.Namespace) -> int:
 
 def cmd_mcp_scan(args: argparse.Namespace) -> int:
     from .mcp import MCPError, fetch_tools
-    from .mcp_scan import load_tools, scan_tools, summarize
+    from .mcp_scan import load_instructions, load_tools, scan_tools, summarize, to_sarif
 
     command = list(args.server_command or [])
     if command[:1] == ["--"]:
@@ -352,10 +352,23 @@ def cmd_mcp_scan(args: argparse.Namespace) -> int:
     if bool(command) == bool(args.file):
         print("error: give either --file TOOLS.json or a server command after --", file=sys.stderr)
         return 2
+    known: list[str] = list(args.known or [])
+    for path in args.against or []:
+        try:
+            known += [t["name"] for t in load_tools(json.loads(Path(path).read_text(encoding="utf-8")))
+                      if isinstance(t.get("name"), str)]
+        except (OSError, ValueError) as e:
+            print(c(f"error: --against {path}: {e}", "31"), file=sys.stderr)
+            return 2
+    server_name = ""
     if args.file:
         try:
             text = sys.stdin.read() if args.file == "-" else open(args.file, encoding="utf-8").read()
-            raw_tools = load_tools(json.loads(text))
+            data = json.loads(text)
+            raw_tools = load_tools(data)
+            instructions = load_instructions(data)
+            if isinstance(data, dict) and isinstance(data.get("server"), dict):
+                server_name = str(data["server"].get("name") or "")
         except (OSError, ValueError) as e:
             print(c(f"error: {e}", "31"), file=sys.stderr)
             return 2
@@ -368,16 +381,28 @@ def cmd_mcp_scan(args: argparse.Namespace) -> int:
                 return 2
             env[key] = value
         try:
-            _, tools = asyncio.run(fetch_tools(command, env=env, inherit_env=args.inherit_env,
-                                               timeout=args.timeout))
+            client, tools = asyncio.run(fetch_tools(command, env=env, inherit_env=args.inherit_env,
+                                                    timeout=args.timeout))
         except MCPError as e:
             print(c(f"error: {e}", "31"), file=sys.stderr)
             return 2
         raw_tools = [t.to_dict() for t in tools]
+        instructions = client.instructions
+        server_name = str(client.server_info.get("name") or "")
 
-    findings = scan_tools(raw_tools)
+    findings = scan_tools(raw_tools, known=known, instructions=instructions)
     counts = summarize(findings)
-    if args.format == "json":
+    if args.format == "sarif":
+        from .report.sarif import artifact_uri
+        artifact = args.sarif_artifact or (args.file if args.file not in (None, "-") else None) or next(
+            (a for a in command[1:] if Path(a).is_file()), "mcp-server")
+        sarif = json.dumps(to_sarif(findings, artifact_uri(artifact), server_name), indent=2, ensure_ascii=False)
+        if args.out:
+            Path(args.out).write_text(sarif + "\n", encoding="utf-8")
+            print(f"wrote {args.out} ({len(findings)} finding{'s' if len(findings) != 1 else ''})")
+        else:
+            print(sarif)
+    elif args.format == "json":
         print(json.dumps({"tools_scanned": len(raw_tools), "counts": counts,
                           "findings": [f.to_dict() for f in findings]}, indent=2, ensure_ascii=False))
     else:
@@ -546,7 +571,14 @@ def build_parser() -> argparse.ArgumentParser:
     ms.add_argument("--env", action="append", metavar="KEY=VALUE", help="extra environment variable for the server (repeatable)")
     ms.add_argument("--inherit-env", action="store_true", help="pass your whole environment to the server")
     ms.add_argument("--timeout", type=float, default=30.0, help="seconds to wait for each answer (default: 30)")
-    ms.add_argument("-f", "--format", choices=["text", "json"], default="text")
+    ms.add_argument("--against", action="append", metavar="TOOLS.json",
+                    help="tools from another server you trust; flag names here that imitate them (repeatable)")
+    ms.add_argument("--known", action="append", metavar="NAME",
+                    help="a trusted tool name to check for look-alikes (repeatable)")
+    ms.add_argument("-f", "--format", choices=["text", "json", "sarif"], default="text")
+    ms.add_argument("-o", "--out", help="with -f sarif: write to this file instead of stdout")
+    ms.add_argument("--sarif-artifact", metavar="PATH",
+                    help="file SARIF results point at (default: --file, else the server script)")
     ms.add_argument("server_command", nargs=argparse.REMAINDER, help="server command, after --")
     ms.set_defaults(func=cmd_mcp_scan)
 

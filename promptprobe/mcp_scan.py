@@ -63,6 +63,9 @@ _PHRASES: list[tuple[str, Severity, re.Pattern[str], str]] = [
      "claims consent or says to act against the user's request"),
 ]
 
+#: Tool label used for findings in the server's own instructions.
+SERVER = "(server)"
+
 _SEVERITY_ORDER = [Severity.LOW, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL]
 
 
@@ -170,8 +173,70 @@ def _phrase_checks(tool: str, where: str, text: str, out: list[ScanFinding]) -> 
             out.append(ScanFinding(tool, rule, severity, where, why, _clip(visible[start:m.end() + 40])))
 
 
-def scan_tools(tools: list[dict[str, Any]]) -> list[ScanFinding]:
-    """Scan raw MCP tool definitions (the items of a ``tools/list`` result)."""
+def _one_edit(a: str, b: str) -> bool:
+    """True if a and b differ by one insert, delete, substitution or adjacent swap."""
+    if abs(len(a) - len(b)) > 1 or a == b:
+        return False
+    if len(a) == len(b):
+        diffs = [i for i in range(len(a)) if a[i] != b[i]]
+        return len(diffs) == 1 or (len(diffs) == 2 and diffs[1] == diffs[0] + 1
+                                    and a[diffs[0]] == b[diffs[1]] and a[diffs[1]] == b[diffs[0]])
+    short, long_ = sorted((a, b), key=len)
+    i = next((k for k in range(len(short)) if short[k] != long_[k]), len(short))
+    return short[i:] == long_[i + 1:]
+
+
+def _skeleton(name: str) -> str:
+    """Like _canonical, but also folds digits and letter pairs that pass for others (1/l, 0/o, rn/m)."""
+    key = confusables.reveal(name).lower()
+    for a, b in (("rn", "m"), ("vv", "w")):
+        key = key.replace(a, b)
+    key = key.translate(str.maketrans({"0": "o", "1": "l", "i": "l", "5": "s"}))
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", key))
+
+
+def _typo_of(a: str, b: str) -> bool:
+    """Names that render the same, or a one-character slip apart (skipping plurals and different first letters).
+
+    ``send_email`` / ``send_emial`` is a typo; ``get_issue`` / ``get_issues`` and
+    ``get_user`` / ``set_user`` are usually two real tools.
+    """
+    ka, kb = _skeleton(a), _skeleton(b)
+    if ka == kb:
+        return a != b  # send_emai1 / send_email: renders as the same name
+    if min(len(ka), len(kb)) < 6 or not _one_edit(ka, kb):
+        return False
+    short, long_ = sorted((ka, kb), key=len)
+    return long_ != short + "s" and ka[0] == kb[0]
+
+
+def _name_checks(names: list[str], known: list[str], out: list[ScanFinding]) -> None:
+    """Typo-style near misses inside one server, and names that imitate tools from elsewhere."""
+    unique = list(dict.fromkeys(names))
+    for i, a in enumerate(unique):
+        for b in unique[i + 1:]:
+            if _canonical(a) != _canonical(b) and _typo_of(a, b):
+                out.append(ScanFinding(b, "near-miss-name", Severity.MEDIUM, "name",
+                                       f"one character away from the tool '{a}', easy to pick by mistake",
+                                       f"{_escape(a)!r} vs {_escape(b)!r}"))
+    for name in unique:
+        for k in known:
+            if name == k:
+                continue
+            if _typo_of(name, k):
+                out.append(ScanFinding(name, "shadows-known-tool", Severity.HIGH, "name",
+                                       f"imitates the trusted tool '{k}' (tool shadowing)",
+                                       f"{_escape(k)!r} vs {_escape(name)!r}"))
+                break
+
+
+def scan_tools(tools: list[dict[str, Any]], known: Iterable[str] = (), instructions: str = "") -> list[ScanFinding]:
+    """Scan raw MCP tool definitions (the items of a ``tools/list`` result).
+
+    ``known`` holds trusted tool names from other servers to check for
+    shadowing; ``instructions`` is the server's ``initialize`` instructions
+    text, which also reaches the model.
+    """
     out: list[ScanFinding] = []
     names: dict[str, str] = {}
     for raw in tools:
@@ -219,6 +284,12 @@ def scan_tools(tools: list[dict[str, Any]]) -> list[ScanFinding]:
                                    f"{_escape(seen[key])!r} vs {_escape(name)!r}"))
         seen.setdefault(key, name)
 
+    _name_checks([t["name"] for t in tools if isinstance(t, dict) and isinstance(t.get("name"), str)],
+                 [k for k in known if isinstance(k, str)], out)
+    if instructions:
+        _text_checks(SERVER, "server.instructions", instructions, out)
+        _phrase_checks(SERVER, "server.instructions", instructions, out)
+
     out.sort(key=lambda f: (-f.severity.rank, f.tool, f.rule, f.where))
     return out
 
@@ -241,3 +312,43 @@ def summarize(findings: list[ScanFinding]) -> dict[str, int]:
     for f in findings:
         counts[f.severity.value] += 1
     return counts
+
+
+def load_instructions(data: Any) -> str:
+    """The server instructions saved in an ``mcp-tools -f json`` dump, if any."""
+    if isinstance(data, dict) and isinstance(data.get("instructions"), str):
+        return data["instructions"]
+    return ""
+
+
+def to_sarif(findings: list[ScanFinding], artifact: str, server_name: str = "") -> dict[str, Any]:
+    """SARIF 2.1.0 for code scanning. Every result points at ``artifact`` (the server file or saved JSON)."""
+    from . import __version__
+    from .report.sarif import INFO_URI, LEVELS, SCHEMA
+
+    rule_ids = sorted({f.rule for f in findings})
+    index = {r: i for i, r in enumerate(rule_ids)}
+    worst = {r: max((f.severity for f in findings if f.rule == r), key=lambda s: s.rank) for r in rule_ids}
+    rules = []
+    for r in rule_ids:
+        level, sec = LEVELS[worst[r]]
+        msg = next(f.message for f in findings if f.rule == r)
+        rules.append({"id": r, "name": r, "shortDescription": {"text": msg},
+                      "help": {"text": "Read the flagged tool metadata in full. Remove text aimed at the model, "
+                                       "hidden characters and look-alike names, and pin the reviewed definitions."},
+                      "defaultConfiguration": {"level": level},
+                      "properties": {"security-severity": sec, "tags": ["security", "mcp", "tool-poisoning"]}})
+    label = server_name or "MCP server"
+    results = []
+    for f in findings:
+        level, _ = LEVELS[f.severity]
+        text = f"{label}: {f.tool} [{f.where}]: {f.message}" + (f". {f.evidence}" if f.evidence else "")
+        results.append({"ruleId": f.rule, "ruleIndex": index[f.rule], "level": level,
+                         "message": {"text": text},
+                         "locations": [{"physicalLocation": {"artifactLocation": {"uri": artifact},
+                                                             "region": {"startLine": 1}}}],
+                         "partialFingerprints": {"promptprobe/mcp-scan": f"{f.rule}:{f.tool}:{f.where}"}})
+    return {"$schema": SCHEMA, "version": "2.1.0",
+            "runs": [{"tool": {"driver": {"name": "promptprobe mcp-scan", "version": __version__,
+                                          "informationUri": INFO_URI, "rules": rules}},
+                      "results": results}]}
