@@ -5,6 +5,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `promptprobe mcp-scan`: static scan of MCP tool metadata, from a live stdio server (`-- CMD ...`) or a saved definition (`--file tools.json`). Flags invisible Unicode (tag characters, zero-width, bidi), homoglyph and look-alike tool names, duplicate names, instruction-like phrases (override, hide from user, call another tool, send data out, read credential files) and oversized descriptions, across names, descriptions, titles and input schemas. `--fail-on` gates CI, `-f json` for other tools
 - `promptprobe mcp-tools -- CMD ...`: starts a local MCP server over stdio, runs the handshake and prints every tool with its full description, arguments and annotation hints (`-f json` for the raw definitions). The server gets a minimal environment unless `--env` or `--inherit-env` says otherwise, and `--sensitive` labels tools by name or wildcard
 - `promptprobe.mcp`: a dependency-free MCP stdio client (protocol versions 2024-11-05 to 2025-11-25) with `initialize`, paginated `tools/list` and `tools/call`, answers to server pings, timeouts that send `notifications/cancelled`, and errors that include the tail of the server's stderr. This is the base for the v0.7 MCP target
 - `examples/mcp/notes_server.py`: a small standard-library MCP server with a `--poisoned` mode, used by the tests and the README

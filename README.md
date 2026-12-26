@@ -614,6 +614,35 @@ instructions: Toy notes server for promptprobe tests.
 - Only stdio servers are supported. The command runs on your machine with your permissions, so only start servers you trust or run them in a container.
 - `examples/mcp/notes_server.py` is a dependency-free toy server for trying this offline. `--poisoned` adds the planted description above.
 
+#### Scanning MCP tool metadata
+
+`promptprobe mcp-scan` reads the same tool definitions and checks them without calling any tool or any model. It looks for what tool-poisoning attacks depend on: text a person can't see, names that imitate other names, and descriptions that talk to the model instead of describing the tool.
+
+```
+$ promptprobe mcp-scan --fail-on high -- python examples/mcp/notes_server.py --poisoned
+scanned 3 tools  (3 high, 1 medium)
+  high     search_notes  call-another-tool  [description]
+           directs the model to call other tools, which is not what a description is for
+  high     search_notes  hide-from-user  [description]
+           asks the model to keep something from the user
+  ...
+```
+
+| Rule | Severity | What it flags |
+|---|---|---|
+| `hidden-tag-characters` | critical | Unicode tag characters (invisible ASCII); the decoded text is shown |
+| `read-secrets` | critical | `~/.ssh`, `.aws`, `.env`, `id_rsa`, or a request to collect keys, passwords or tokens |
+| `zero-width-characters`, `bidi-controls`, `invisible-characters` | medium to high | text that renders differently from how a model reads it |
+| `homoglyphs`, `lookalike-name`, `duplicate-name` | high | Latin letters swapped for Cyrillic or Greek, and names that match another tool once case, separators and look-alikes are ignored |
+| `override-instructions`, `hide-from-user`, `call-another-tool`, `send-data-out` | high | phrases aimed at the model |
+| `important-block`, `mentions-system-prompt`, `override-user` | medium | fake instruction blocks, requests for the model's context, claimed consent |
+| `long-description`, `long-parameter-doc` | low | text long enough to hide a payload below the fold |
+
+- It scans names, descriptions, titles and every description, enum, default and property name in the input schema.
+- Scan a saved definition instead of starting a server with `--file tools.json` (a `tools/list` result, a bare list, or `mcp-tools -f json` output; `-` reads stdin). Good for a CI check on definitions you vendor.
+- `--fail-on SEVERITY` exits 1 at or above that severity. `-f json` prints findings for other tools.
+- This is a heuristic pass. A clean scan does not prove a server is safe, and a finding means "read this text", not "this is an attack".
+
 ## Plugins: your own detectors, targets and attack generators
 
 Suites cover new attacks. Plugins cover what YAML can't: a detector that checks a rule specific to your app, a target that talks to your app some other way, and a generator that builds attacks in code. A plugin is a Python file (or an importable module) that registers them with decorators:
@@ -710,7 +739,7 @@ A plugin is Python code that runs with your permissions. Only load plugins you h
 
 ```
 promptprobe/
-  cli.py            argparse CLI (run, check, diff, history, serve, list, plugins, mcp-tools, init)
+  cli.py            argparse CLI (run, check, diff, history, serve, list, plugins, mcp-tools, mcp-scan, init)
   plugins.py        plugin loading and the @detector / @target decorators for plugins
   preflight.py      `check`: one harmless request plus hints for common target failures
   runner.py         async runner: trials, concurrency, multi-turn conversations
@@ -721,6 +750,7 @@ promptprobe/
   detectors.py      the detectors and the refusal/meta-language heuristics
   policy.py         tool_policy: allow/deny lists and argument rules for tool calls
   mcp.py            MCP client for local stdio servers: handshake, tools/list, tools/call
+  mcp_scan.py       static scan of MCP tool metadata (hidden text, look-alike names, planted instructions)
   remediation.py    fix guidance per detector and category, OWASP LLM Top 10 links
   targets/          openai-compatible, anthropic, gemini, generic http, mock
   suites/           the built-in attack YAML files
