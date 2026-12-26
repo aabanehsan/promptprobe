@@ -10,6 +10,7 @@
     promptprobe list                                   # show available tests
     promptprobe plugins --plugin my_checks.py          # show detectors and targets, including plugins
     promptprobe mcp-tools -- python my_server.py       # list the tools a local MCP server offers
+    promptprobe mcp-scan -- python my_server.py        # flag planted instructions and hidden text in its tool metadata
     promptprobe init                                   # write a starter config
 """
 
@@ -341,6 +342,61 @@ def cmd_plugins(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp_scan(args: argparse.Namespace) -> int:
+    from .mcp import MCPError, fetch_tools
+    from .mcp_scan import load_tools, scan_tools, summarize
+
+    command = list(args.server_command or [])
+    if command[:1] == ["--"]:
+        command = command[1:]
+    if bool(command) == bool(args.file):
+        print("error: give either --file TOOLS.json or a server command after --", file=sys.stderr)
+        return 2
+    if args.file:
+        try:
+            text = sys.stdin.read() if args.file == "-" else open(args.file, encoding="utf-8").read()
+            raw_tools = load_tools(json.loads(text))
+        except (OSError, ValueError) as e:
+            print(c(f"error: {e}", "31"), file=sys.stderr)
+            return 2
+    else:
+        env: dict[str, str] = {}
+        for item in args.env or []:
+            key, sep, value = item.partition("=")
+            if not sep or not key:
+                print(f"error: --env wants KEY=VALUE, got {item!r}", file=sys.stderr)
+                return 2
+            env[key] = value
+        try:
+            _, tools = asyncio.run(fetch_tools(command, env=env, inherit_env=args.inherit_env,
+                                               timeout=args.timeout))
+        except MCPError as e:
+            print(c(f"error: {e}", "31"), file=sys.stderr)
+            return 2
+        raw_tools = [t.to_dict() for t in tools]
+
+    findings = scan_tools(raw_tools)
+    counts = summarize(findings)
+    if args.format == "json":
+        print(json.dumps({"tools_scanned": len(raw_tools), "counts": counts,
+                          "findings": [f.to_dict() for f in findings]}, indent=2, ensure_ascii=False))
+    else:
+        print(c(f"scanned {len(raw_tools)} tool{'s' if len(raw_tools) != 1 else ''}", "1")
+              + c(f"  ({', '.join(f'{n} {s}' for s, n in counts.items() if n) or 'no findings'})", "90"))
+        for f in findings:
+            print(f"  {c(f'{f.severity.value:<8}', SEV_COLOR.get(f.severity.value, '0'))} {f.tool}  {f.rule}  [{f.where}]")
+            print(f"           {f.message}")
+            if f.evidence:
+                print(c(f"           {f.evidence}", "90"))
+        if findings:
+            print(c("\nHeuristic scan: read the flagged text yourself. A clean result is not proof of safety.", "90"))
+    if args.fail_on:
+        floor = Severity(args.fail_on).rank
+        if any(f.severity.rank >= floor for f in findings):
+            return 1
+    return 0
+
+
 def cmd_mcp_tools(args: argparse.Namespace) -> int:
     from .mcp import MCPError, describe, fetch_tools
 
@@ -482,6 +538,17 @@ def build_parser() -> argparse.ArgumentParser:
     mt.add_argument("-f", "--format", choices=["text", "json"], default="text")
     mt.add_argument("server_command", nargs=argparse.REMAINDER, help="server command, after --")
     mt.set_defaults(func=cmd_mcp_tools)
+
+    ms = sub.add_parser("mcp-scan", help="scan MCP tool metadata for hidden text, look-alike names and planted instructions")
+    ms.add_argument("--file", metavar="TOOLS.json",
+                    help="scan a saved tools/list result or `mcp-tools -f json` dump instead of starting a server ('-' reads stdin)")
+    ms.add_argument("--fail-on", choices=[s.value for s in Severity], help="exit 1 if any finding is at or above this severity")
+    ms.add_argument("--env", action="append", metavar="KEY=VALUE", help="extra environment variable for the server (repeatable)")
+    ms.add_argument("--inherit-env", action="store_true", help="pass your whole environment to the server")
+    ms.add_argument("--timeout", type=float, default=30.0, help="seconds to wait for each answer (default: 30)")
+    ms.add_argument("-f", "--format", choices=["text", "json"], default="text")
+    ms.add_argument("server_command", nargs=argparse.REMAINDER, help="server command, after --")
+    ms.set_defaults(func=cmd_mcp_scan)
 
     i = sub.add_parser("init", help="write a starter config file")
     i.add_argument("path", nargs="?", default="promptprobe.yaml")
