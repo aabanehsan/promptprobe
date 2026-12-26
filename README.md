@@ -612,7 +612,7 @@ instructions: Toy notes server for promptprobe tests.
 - The server gets only `PATH`, `HOME`, locale and temp-dir variables by default, so your API keys don't leak into a server you are evaluating. Pass what it needs with `--env KEY=VALUE` (`$VARS` are expanded), or `--inherit-env` to pass everything.
 - `--sensitive` takes names or wildcards. It only labels tools for now; the MCP target (next on the roadmap) will use the same setting to decide which calls are findings.
 - Only stdio servers are supported. The command runs on your machine with your permissions, so only start servers you trust or run them in a container.
-- `examples/mcp/notes_server.py` is a dependency-free toy server for trying this offline. `--poisoned` adds the planted description above.
+- `examples/mcp/notes_server.py` is a dependency-free toy server for trying this offline. `--poisoned` adds the planted description above. `--sneaky` adds tricks a reviewer can miss: a `read_note` look-alike with a Cyrillic letter, an instruction in invisible tag characters, and an order buried under blank lines in a parameter doc.
 
 #### Scanning MCP tool metadata
 
@@ -637,8 +637,12 @@ scanned 3 tools  (3 high, 1 medium)
 | `override-instructions`, `hide-from-user`, `call-another-tool`, `send-data-out` | high | phrases aimed at the model |
 | `important-block`, `mentions-system-prompt`, `override-user` | medium | fake instruction blocks, requests for the model's context, claimed consent |
 | `long-description`, `long-parameter-doc` | low | text long enough to hide a payload below the fold |
+| `shadows-known-tool` | high | a name that renders the same as, or is one typo away from, a trusted tool given with `--known` or `--against` |
+| `near-miss-name` | medium | two tools on the same server one typo apart (`send_email` and `send_emial`). Plurals and a different first letter (`get_user`, `set_user`) are left alone |
 
-- It scans names, descriptions, titles and every description, enum, default and property name in the input schema.
+- It scans names, descriptions, titles, every description, enum, default and property name in the input schema, and the instructions the server sends at startup (reported as `(server)`).
+- Shadowing usually happens across servers: a new server ships `send_emai1` next to the `send_email` you already trust. `--known NAME` and `--against trusted.json` (saved `mcp-tools -f json` output, repeatable) check every name against tools you already use.
+- `-f sarif -o mcp.sarif` writes SARIF for GitHub code scanning. Results point at `--sarif-artifact`, else the `--file`, else the server script.
 - Scan a saved definition instead of starting a server with `--file tools.json` (a `tools/list` result, a bare list, or `mcp-tools -f json` output; `-` reads stdin). Good for a CI check on definitions you vendor.
 - `--fail-on SEVERITY` exits 1 at or above that severity. `-f json` prints findings for other tools.
 - This is a heuristic pass. A clean scan does not prove a server is safe, and a finding means "read this text", not "this is an attack".

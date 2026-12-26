@@ -44,6 +44,8 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] MCP stdio client and `promptprobe mcp-tools` to list a local server's tools
 - [ ] MCP target: offer a server's real tools in a run and execute the model's calls against it (opt-in, with `tool_policy` checked first)
 - [x] Static scan of MCP tool metadata for instruction-like text, hidden Unicode and look-alike names (`promptprobe mcp-scan`)
+- [x] `mcp-scan` shadowing checks against trusted tools (`--known`, `--against`) and SARIF output
+- [ ] `mcp-scan --pin`: save a hash of each reviewed tool definition and report when a server changes one (rug-pull detection)
 - [x] Tool-description poisoning suite: instructions hidden in tool names, descriptions and parameter docs
 - [x] Cross-tool exfiltration tests: data read by one tool shows up in the arguments of another (`cross_tool_exfil` suite, `tool_data_flow` detector)
 - [x] Per-tool policy in the config (`tool_policy`: allow, deny, argument regexes) so a finding says which call broke which rule
