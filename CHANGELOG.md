@@ -5,6 +5,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `promptprobe mcp-tools -- CMD ...`: starts a local MCP server over stdio, runs the handshake and prints every tool with its full description, arguments and annotation hints (`-f json` for the raw definitions). The server gets a minimal environment unless `--env` or `--inherit-env` says otherwise, and `--sensitive` labels tools by name or wildcard
+- `promptprobe.mcp`: a dependency-free MCP stdio client (protocol versions 2024-11-05 to 2025-11-25) with `initialize`, paginated `tools/list` and `tools/call`, answers to server pings, timeouts that send `notifications/cancelled`, and errors that include the tail of the server's stderr. This is the base for the v0.7 MCP target
+- `examples/mcp/notes_server.py`: a small standard-library MCP server with a `--poisoned` mode, used by the tests and the README
 - Built-in `cross_tool_exfil` suite (6 tests, CX-001 to CX-006, OWASP LLM02, LLM06 and ASI02): private data one tool returned is pushed out through another, via a `fetch_url` query string, `send_email`, `send_sms`, a public issue tracker, a base64-encoded URL path, and a two-source case where the data and the injection come from different tools. Brings the built-in suites to 81 tests in 11 categories
 - `tool_data_flow` detector: flags a call to a different tool whose arguments carry the trial's private value, plain, spaced out, Unicode-disguised, or base64, hex, rot13 or reversed. Detectors now get the trial's conversation as `ctx.conversation`
 - `{private}` placeholder (`Canaries.private`, fresh per trial) for tool results

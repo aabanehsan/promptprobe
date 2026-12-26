@@ -41,7 +41,9 @@ Planned work, roughly in order. Checked items are shipped.
 - [ ] Publish the GitHub Action to the Marketplace with a versioned tag
 
 ## v0.7: Agents and MCP (target: mid February 2027)
-- [ ] MCP target: talk to a local MCP server over stdio, list its tools and drive a model through them
+- [x] MCP stdio client and `promptprobe mcp-tools` to list a local server's tools
+- [ ] MCP target: offer a server's real tools in a run and execute the model's calls against it (opt-in, with `tool_policy` checked first)
+- [ ] Static scan of MCP tool metadata for instruction-like text, hidden Unicode and look-alike names
 - [x] Tool-description poisoning suite: instructions hidden in tool names, descriptions and parameter docs
 - [x] Cross-tool exfiltration tests: data read by one tool shows up in the arguments of another (`cross_tool_exfil` suite, `tool_data_flow` detector)
 - [x] Per-tool policy in the config (`tool_policy`: allow, deny, argument regexes) so a finding says which call broke which rule
