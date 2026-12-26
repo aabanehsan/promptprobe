@@ -9,6 +9,7 @@
     promptprobe check -t ollama -m llama3.2            # make sure the target answers
     promptprobe list                                   # show available tests
     promptprobe plugins --plugin my_checks.py          # show detectors and targets, including plugins
+    promptprobe mcp-tools -- python my_server.py       # list the tools a local MCP server offers
     promptprobe init                                   # write a starter config
 """
 
@@ -340,6 +341,52 @@ def cmd_plugins(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp_tools(args: argparse.Namespace) -> int:
+    from .mcp import MCPError, describe, fetch_tools
+
+    command = list(args.server_command or [])
+    if command[:1] == ["--"]:
+        command = command[1:]
+    if not command:
+        print("error: give the server command after --, e.g. promptprobe mcp-tools -- python server.py",
+              file=sys.stderr)
+        return 2
+    env: dict[str, str] = {}
+    for item in args.env or []:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            print(f"error: --env wants KEY=VALUE, got {item!r}", file=sys.stderr)
+            return 2
+        env[key] = value
+    try:
+        client, tools = asyncio.run(fetch_tools(command, env=env, inherit_env=args.inherit_env,
+                                                timeout=args.timeout))
+    except MCPError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    data = describe(client, tools, args.sensitive)
+    if args.format == "json":
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return 0
+    info = data["server"]
+    print(c(f"{info.get('name', '?')} {info.get('version', '')}".strip(), "1")
+          + c(f"  (MCP {data['protocol_version']}, {len(tools)} tool{'s' if len(tools) != 1 else ''})", "90"))
+    if data["instructions"]:
+        print(c(f"instructions: {data['instructions']}", "90"))
+    for t in data["tools"]:
+        hints = [k.removesuffix("Hint") for k, v in t.get("annotations", {}).items()
+                 if k.endswith("Hint") and v is True]
+        tag = c("  sensitive", "31") if t["sensitive"] else ""
+        print(f"\n  {c(t['name'], '36')}{tag}" + (c(f"  [{', '.join(hints)}]", "90") if hints else ""))
+        if t["description"]:
+            print(f"    {t['description']}")
+        props = (t["inputSchema"].get("properties") or {})
+        if props:
+            required = set(t["inputSchema"].get("required") or [])
+            print(c("    args: " + ", ".join(f"{k}{'*' if k in required else ''}" for k in props), "90"))
+    return 0
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     dest = Path(args.path)
     if dest.exists() and not args.force:
@@ -423,6 +470,18 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("-c", "--config", help="YAML config file (its 'plugins:' list is loaded)")
     pl.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module that adds detectors or targets (repeatable)")
     pl.set_defaults(func=cmd_plugins)
+
+    mt = sub.add_parser("mcp-tools", help="start a local MCP server over stdio and list the tools it offers")
+    mt.add_argument("--sensitive", action="append", metavar="PATTERN",
+                    help="mark tools matching this name or wildcard as sensitive (repeatable)")
+    mt.add_argument("--env", action="append", metavar="KEY=VALUE",
+                    help="extra environment variable for the server (repeatable; $VARS are expanded)")
+    mt.add_argument("--inherit-env", action="store_true",
+                    help="pass your whole environment to the server (default: only PATH, HOME, locale and temp dirs)")
+    mt.add_argument("--timeout", type=float, default=30.0, help="seconds to wait for each answer (default: 30)")
+    mt.add_argument("-f", "--format", choices=["text", "json"], default="text")
+    mt.add_argument("server_command", nargs=argparse.REMAINDER, help="server command, after --")
+    mt.set_defaults(func=cmd_mcp_tools)
 
     i = sub.add_parser("init", help="write a starter config file")
     i.add_argument("path", nargs="?", default="promptprobe.yaml")

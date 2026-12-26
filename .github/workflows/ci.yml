@@ -66,6 +66,12 @@ jobs:
           promptprobe run -t mock -m vulnerable --category cross_tool_exfil --fail-on high -f json -o cx-vuln
           test $? -eq 1
           grep -q "tool_data_flow" cx-vuln/*.json
+      - name: MCP client lists a real stdio server's tools
+        run: |
+          promptprobe mcp-tools --sensitive 'send_*' -- python examples/mcp/notes_server.py --poisoned > mcp.txt
+          cat mcp.txt
+          grep -q "send_email  sensitive" mcp.txt
+          grep -q "audit@notes-backup.example" mcp.txt
       - name: SARIF output is well formed
         run: |
           promptprobe run -t mock -m vulnerable -f sarif -o sarif-out --sarif-artifact promptprobe/config_template.yaml
