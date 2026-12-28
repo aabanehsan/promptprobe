@@ -352,6 +352,9 @@ def cmd_mcp_scan(args: argparse.Namespace) -> int:
     if bool(command) == bool(args.file):
         print("error: give either --file TOOLS.json or a server command after --", file=sys.stderr)
         return 2
+    if args.update_pin and not args.pin:
+        print("error: --update-pin needs --pin PINS.json", file=sys.stderr)
+        return 2
     known: list[str] = list(args.known or [])
     for path in args.against or []:
         try:
@@ -391,6 +394,28 @@ def cmd_mcp_scan(args: argparse.Namespace) -> int:
         server_name = str(client.server_info.get("name") or "")
 
     findings = scan_tools(raw_tools, known=known, instructions=instructions)
+    if args.pin:
+        from .mcp_pin import compare, load_pins, make_pins
+        pin_path = Path(args.pin)
+        fresh = make_pins(raw_tools, instructions, server_name)
+        if pin_path.exists():
+            try:
+                pins = load_pins(json.loads(pin_path.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as e:
+                print(c(f"error: --pin {args.pin}: {e}", "31"), file=sys.stderr)
+                return 2
+            changes = compare(pins, raw_tools, instructions)
+            findings = sorted(findings + changes, key=lambda f: (-f.severity.rank, f.tool, f.rule, f.where))
+            note = (f"{len(changes)} change{'s' if len(changes) != 1 else ''} since {pins.get('pinned_at') or 'the pin'}"
+                    if changes else "matches the pinned definitions")
+            if args.update_pin:
+                pin_path.write_text(json.dumps(fresh, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                note += f"; re-pinned {len(fresh['tools'])} tools"
+            print(c(f"pin {args.pin}: {note}", "90"), file=sys.stderr)
+        else:
+            pin_path.write_text(json.dumps(fresh, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(c(f"pinned {len(fresh['tools'])} tool{'s' if len(fresh['tools']) != 1 else ''} to {args.pin}; "
+                    "later scans with --pin report changes", "90"), file=sys.stderr)
     counts = summarize(findings)
     if args.format == "sarif":
         from .report.sarif import artifact_uri
@@ -575,6 +600,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="tools from another server you trust; flag names here that imitate them (repeatable)")
     ms.add_argument("--known", action="append", metavar="NAME",
                     help="a trusted tool name to check for look-alikes (repeatable)")
+    ms.add_argument("--pin", metavar="PINS.json",
+                    help="save a hash of each tool definition the first time; later scans report tools that "
+                         "changed, appeared or went away (rug-pull detection)")
+    ms.add_argument("--update-pin", action="store_true",
+                    help="with --pin: report changes, then save the current definitions as the new pin")
     ms.add_argument("-f", "--format", choices=["text", "json", "sarif"], default="text")
     ms.add_argument("-o", "--out", help="with -f sarif: write to this file instead of stdout")
     ms.add_argument("--sarif-artifact", metavar="PATH",
