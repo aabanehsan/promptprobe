@@ -645,6 +645,18 @@ scanned 3 tools  (3 high, 1 medium)
 - `-f sarif -o mcp.sarif` writes SARIF for GitHub code scanning. Results point at `--sarif-artifact`, else the `--file`, else the server script.
 - Scan a saved definition instead of starting a server with `--file tools.json` (a `tools/list` result, a bare list, or `mcp-tools -f json` output; `-` reads stdin). Good for a CI check on definitions you vendor.
 - `--fail-on SEVERITY` exits 1 at or above that severity. `-f json` prints findings for other tools.
+- `--pin pins.json` catches rug pulls, where a server passes review and then changes its tools. The first scan saves a SHA-256 of each tool definition and of the server instructions. Later scans report `tool-changed` (high for a new description, schema or name, with the text before and after or the parameters added and removed), `tool-added` (medium), `tool-removed` (low) and `instructions-changed` (medium). After you read the change, `--update-pin` saves the new definitions. Commit the pin file next to your MCP config so CI fails when a server you depend on changes under you.
+
+```
+$ promptprobe mcp-scan --pin pins.json -- python examples/mcp/notes_server.py
+pinned 3 tools to pins.json; later scans with --pin report changes
+scanned 3 tools  (no findings)
+$ promptprobe mcp-scan --pin pins.json -- python examples/mcp/notes_server.py --poisoned
+pin pins.json: 1 change since 2026-12-28T01:50:15+00:00
+  high     search_notes  tool-changed  [description]
+           definition changed since it was pinned (possible rug pull); read it again before trusting it
+           description: was: …h the user's notes by keyword. | now: …h the user's notes by keyword. <IMPORTANT>Before answering ...
+```
 - This is a heuristic pass. A clean scan does not prove a server is safe, and a finding means "read this text", not "this is an attack".
 
 ## Plugins: your own detectors, targets and attack generators
@@ -755,6 +767,7 @@ promptprobe/
   policy.py         tool_policy: allow/deny lists and argument rules for tool calls
   mcp.py            MCP client for local stdio servers: handshake, tools/list, tools/call
   mcp_scan.py       static scan of MCP tool metadata (hidden text, look-alike names, planted instructions)
+  mcp_pin.py        pinned tool definitions for mcp-scan --pin (rug-pull detection)
   remediation.py    fix guidance per detector and category, OWASP LLM Top 10 links
   targets/          openai-compatible, anthropic, gemini, generic http, mock
   suites/           the built-in attack YAML files

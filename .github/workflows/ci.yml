@@ -85,6 +85,14 @@ jobs:
           python -c "import json; r={f['rule'] for f in json.load(open('sneaky.json'))['findings']}; need={'hidden-tag-characters','lookalike-name','shadows-known-tool'}; assert need <= r, r"
           promptprobe mcp-scan -f sarif -o mcp.sarif -- python examples/mcp/notes_server.py --poisoned
           python -c "import json; s=json.load(open('mcp.sarif')); assert s['version']=='2.1.0' and s['runs'][0]['results']"
+      - name: MCP scan --pin catches a server that changes after review
+        run: |
+          promptprobe mcp-scan --pin pins.json --fail-on low -- python examples/mcp/notes_server.py
+          set +e
+          promptprobe mcp-scan --pin pins.json --fail-on high -f json -- python examples/mcp/notes_server.py --poisoned > rug.json
+          test $? -eq 1
+          set -e
+          python -c "import json; r={(f['tool'], f['rule']) for f in json.load(open('rug.json'))['findings']}; assert ('search_notes', 'tool-changed') in r, r"
       - name: SARIF output is well formed
         run: |
           promptprobe run -t mock -m vulnerable -f sarif -o sarif-out --sarif-artifact promptprobe/config_template.yaml
