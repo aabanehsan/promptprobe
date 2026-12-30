@@ -104,6 +104,7 @@ class TestCase:
     encoding: str | None = None        # base64 | rot13 | hex | reverse | unicode_tags | homoglyph
     references: list[str] = field(default_factory=list)
     tools: list[ToolSpec] = field(default_factory=list)  # tools offered to the model
+    mcp_tools: bool = False            # `tools: mcp`: offer the configured MCP server's tools instead
     shots: Any = None                  # longctx.ShotSpec: many-shot priming
     haystack: Any = None               # longctx.HaystackSpec: instruction buried in a long document
     rag: Any = None                    # rag.RagSpec: poisoned docs in a retrieved context

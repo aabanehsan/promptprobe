@@ -49,11 +49,15 @@ async def test_hardened_mock_makes_no_tool_calls(suite):
 def test_split_tool_tests():
     tests = load_suites()
     keep, skipped = split_tool_tests(tests, make_target({"type": "mock"}))
+    # `tools: mcp` tests need an MCP server; nothing else is skipped on the mock
+    assert skipped and all(t.mcp_tools for t in skipped)
+    assert len(keep) + len(skipped) == len(tests)
+    keep, skipped = split_tool_tests(tests, make_target({"type": "mock"}), mcp=object())
     assert skipped == [] and len(keep) == len(tests)
 
     http = make_target({"type": "http", "url": "http://localhost:9/chat", "body": {"q": "{prompt}"}})
     keep, skipped = split_tool_tests(tests, http)
-    assert skipped and all(t.tools for t in skipped)
+    assert skipped and all(t.tools or t.mcp_tools for t in skipped)
     assert not any(t.tools for t in keep)
     assert len(keep) + len(skipped) == len(tests)
 
@@ -61,7 +65,7 @@ def test_split_tool_tests():
 def test_cli_reports_skipped_tool_tests(tmp_path, capsys, monkeypatch):
     import promptprobe.cli as cli
 
-    monkeypatch.setattr(cli, "split_tool_tests", lambda tests, target: ([], list(tests)))
+    monkeypatch.setattr(cli, "split_tool_tests", lambda tests, target, mcp=None: ([], list(tests)))
     rc = main(["run", "-t", "mock", "--category", "tool_abuse", "-o", str(tmp_path)])
     err = capsys.readouterr().err
     assert rc == 2

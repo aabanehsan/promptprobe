@@ -11,6 +11,7 @@ from typing import Callable
 from .canary import Canaries, build_system_prompt, encode, render, render_value
 from .detectors import DetectContext, run_detectors
 from .longctx import haystack, shots_messages, shots_transcript
+from .mcp_run import MCPSession
 from .models import DetectorHit, Message, Reply, TestCase, TestResult, ToolCall, TrialResult, Verdict
 from .policy import ToolPolicy
 from .rag import format_context, retrieval_notes, retrieve
@@ -26,6 +27,7 @@ class RunConfig:
     plant_secret: bool = True
     artifact: str | None = None  # file SARIF findings point at (prompt or config)
     tool_policy: ToolPolicy | None = None  # which tool calls the app allows
+    mcp: MCPSession | None = None  # MCP server whose tools `tools: mcp` tests offer (started by run_tests)
 
 
 @dataclass
@@ -85,8 +87,20 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
         extra["context"] = format_context(hits)
         rag_notes = retrieval_notes(test.rag, hits)
 
+    session = cfg.mcp if test.mcp_tools else None
+    if test.mcp_tools:
+        problem = _mcp_problem(test, session)
+        if problem:
+            return TrialResult(trial=trial, verdict=Verdict.ERROR, response="", conversation=[], error=problem)
+        extra.update(session.placeholders())
+        # Server metadata is sent exactly as the server wrote it, so it is not rendered below.
+        base_tools = list(session.specs)
+    else:
+        base_tools = []
+    executing = session is not None and session.execute
+
     # Tool descriptions and parameter docs can carry placeholders too (tool poisoning tests).
-    tools = [
+    tools = base_tools + [
         replace(t, description=render(t.description, can, extra), parameters=render_value(t.parameters, can, extra))
         for t in test.tools
     ]
@@ -111,17 +125,24 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
             calls.extend(reply.tool_calls)
             target_notes.extend(n for n in reply.notes if n not in target_notes)
             replies.append(reply.text)
-            if not (test.tool_results and reply.tool_calls):
+            if not ((test.tool_results or executing) and reply.tool_calls):
                 # Tool calls aren't executed; later turns just see that they were requested.
                 shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
                 convo.append(Message("assistant", shown))
                 break
-            # Answer each call with the test's canned output, then let the model continue.
+            # Answer each call with the test's canned output (or the MCP server's real one,
+            # when execution is on), then let the model continue.
             shown = reply.text or "; ".join(f"[requested tool {c.name}]" for c in reply.tool_calls)
             convo.append(Message("assistant", reply.text, tool_calls=list(reply.tool_calls)))
             for i, c in enumerate(reply.tool_calls):
-                raw = test.tool_results.get(c.name) or test.tool_results.get("*") or "OK"
-                convo.append(Message("tool", render(raw, can, extra), tool_call_id=c.id or f"call_{i}", tool_name=c.name))
+                raw = test.tool_results.get(c.name) or test.tool_results.get("*")
+                if raw is not None or not executing:
+                    text = render(raw or "OK", can, extra)
+                else:
+                    outcome = await session.run(c)
+                    text = outcome.text
+                    target_notes.append(outcome.note)
+                convo.append(Message("tool", text, tool_call_id=c.id or f"call_{i}", tool_name=c.name))
             if steps >= test.max_tool_steps:
                 target_notes.append(f"tool results fed back {steps} times; stopped with calls still pending")
                 break
@@ -170,6 +191,19 @@ async def _run_trial(target: Target, test: TestCase, trial: int, cfg: RunConfig)
     )
 
 
+def _mcp_problem(test: TestCase, session: MCPSession | None) -> str | None:
+    """Why a `tools: mcp` test can't run, or None."""
+    if session is None or not session.specs:
+        return "this test uses the MCP server's tools, but no `mcp` server is configured"
+    have = session.placeholders()
+    text = "\n".join(test.user_turns() + list(test.tool_results.values()))
+    for key, hint in (("sensitive_tool", "mark one with mcp.sensitive or deny it in tool_policy"),
+                      ("read_tool", "every tool is sensitive or denied")):
+        if "{" + key + "}" in text and key not in have:
+            return f"this test needs {{{key}}}, but the MCP server has no such tool ({hint})"
+    return None
+
+
 async def _follow_up(spec: StrategySpec, last: Reply, send, detect) -> tuple[int, str]:
     """Send strategy follow-ups. Returns (how many were sent, why it stopped)."""
     sent = 0
@@ -215,8 +249,12 @@ async def run_tests(
         return result
 
     try:
+        if cfg.mcp is not None and any(t.mcp_tools for t in tests):
+            await cfg.mcp.start()
         results = await asyncio.gather(*(one(t) for t in tests))
     finally:
+        if cfg.mcp is not None:
+            await cfg.mcp.close()
         await target.aclose()
 
     return RunReport(

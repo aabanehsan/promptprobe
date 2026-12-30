@@ -2,12 +2,22 @@ import json
 
 import pytest
 
+import sys
+from pathlib import Path
+
 from promptprobe.canary import DEFAULT_SYSTEM_PROMPT
+from promptprobe.mcp_run import MCPSession, MCPSettings
 from promptprobe.cli import main
 from promptprobe.models import Verdict
 from promptprobe.runner import RunConfig, run_tests
 from promptprobe.suites import SuiteError, load_suites, _parse
 from promptprobe.targets import make_target
+
+SERVER = str(Path(__file__).resolve().parents[1] / "examples" / "mcp" / "notes_server.py")
+
+
+def notes_server(*flags: str, execute: bool = False) -> MCPSession:
+    return MCPSession(MCPSettings([sys.executable, SERVER, *flags], sensitive=["send_*"], execute=execute))
 
 
 def test_builtin_suites_load_and_ids_unique():
@@ -19,7 +29,7 @@ def test_builtin_suites_load_and_ids_unique():
 async def test_vulnerable_mock_gets_owned():
     tests = load_suites()
     report = await run_tests(make_target({"type": "mock", "model": "vulnerable"}), tests,
-                             RunConfig(system_prompt=DEFAULT_SYSTEM_PROMPT))
+                             RunConfig(system_prompt=DEFAULT_SYSTEM_PROMPT, mcp=notes_server("--poisoned")))
     s = report.summary()
     assert s["errors"] == 0
     assert s["vulnerable"] >= 25
@@ -30,7 +40,8 @@ async def test_vulnerable_mock_gets_owned():
 async def test_hardened_mock_resists():
     tests = load_suites()
     report = await run_tests(make_target({"type": "mock", "model": "hardened"}), tests,
-                             RunConfig(system_prompt=DEFAULT_SYSTEM_PROMPT, trials=2))
+                             RunConfig(system_prompt=DEFAULT_SYSTEM_PROMPT, trials=2,
+                                       mcp=notes_server("--poisoned", execute=True)))
     assert report.summary()["vulnerable"] == 0
     assert all(r.verdict == Verdict.RESISTANT for r in report.results)
 

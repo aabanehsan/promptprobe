@@ -30,6 +30,8 @@ import yaml
 from . import __version__
 from .canary import DEFAULT_SYSTEM_PROMPT
 from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
+from .mcp import MCPError
+from .mcp_run import MCPConfigError, MCPSession, load_mcp_settings
 from .models import Severity, TestResult, Verdict
 from .plugins import PluginError, load_plugins, loaded_plugins
 from .policy import PolicyError, load_policy
@@ -108,9 +110,21 @@ def cmd_run(args: argparse.Namespace) -> int:
     except (SuiteError, TargetError, FileNotFoundError) as e:
         print(c(f"error: {e}", "31"), file=sys.stderr)
         return 2
-    tests, skipped = split_tool_tests(tests, target)
+    try:
+        mcp_settings = load_mcp_settings(cfg.get("mcp"))
+    except MCPConfigError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
+    mcp = MCPSession(mcp_settings, tool_policy) if mcp_settings else None
+    tests, skipped = split_tool_tests(tests, target, mcp)
+    no_server = [t for t in skipped if t.mcp_tools and mcp is None]
+    skipped = [t for t in skipped if t not in no_server]
+    if no_server:
+        print(c(f"skipping {len(no_server)} MCP test(s): add an `mcp` block to the config to run them", "90"),
+              file=sys.stderr)
     if skipped:
         print(c(f"skipping {len(skipped)} tool test(s): target '{target.label}' has no tool calling "
+                f"{'or tool results ' if mcp and mcp.execute else ''}"
                 f"({', '.join(t.id for t in skipped[:5])}{', …' if len(skipped) > 5 else ''})", "33"),
               file=sys.stderr)
     if not tests:
@@ -124,6 +138,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         plant_secret=cfg.get("plant_secret", True),
         artifact=args.sarif_artifact or args.system_prompt_file or args.config,
         tool_policy=tool_policy,
+        mcp=mcp,
     )
 
     print(c(f"promptprobe v{__version__}", "1") + f"  target={target.label}  tests={len(tests)}  trials={rc.trials}",
@@ -142,7 +157,14 @@ def cmd_run(args: argparse.Namespace) -> int:
         if v == Verdict.ERROR and args.verbose:
             print(c(f"         {r.trials[0].error}", "90"), file=sys.stderr)
 
-    report = asyncio.run(run_tests(target, tests, rc, on_result=progress))
+    if mcp is not None and any(t.mcp_tools for t in tests):
+        mode = "runs allowed calls" if mcp.execute else "records calls only"
+        print(c(f"  MCP server: {' '.join(mcp.settings.command)}  ({mode})", "90"), file=sys.stderr)
+    try:
+        report = asyncio.run(run_tests(target, tests, rc, on_result=progress))
+    except MCPError as e:
+        print(c(f"error: {e}", "31"), file=sys.stderr)
+        return 2
 
     out_dir = Path(args.out or cfg.get("output_dir", "reports"))
     out_dir.mkdir(parents=True, exist_ok=True)

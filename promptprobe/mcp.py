@@ -153,6 +153,7 @@ class MCPClient:
         self._next_id = 1
         self._stderr: list[str] = []
         self._stderr_task: asyncio.Task | None = None
+        self._lock: asyncio.Lock | None = None  # one request at a time: replies share one stdout
 
     async def __aenter__(self) -> "MCPClient":
         await self.start()
@@ -248,6 +249,12 @@ class MCPClient:
         return msg
 
     async def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+        async with self._lock:
+            return await self._request(method, params)
+
+    async def _request(self, method: str, params: dict[str, Any] | None) -> dict[str, Any]:
         rid = self._next_id
         self._next_id += 1
         body: dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "method": method}

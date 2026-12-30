@@ -139,10 +139,10 @@ def builtin_suite_files() -> list[Path]:
 
 
 def _tools(raw: Any, source: str, test_id: str) -> list[ToolSpec]:
-    if not raw:
+    if not raw or raw == MCP_TOOLS:
         return []
     if not isinstance(raw, list):
-        raise SuiteError(f"{source}: {test_id}: 'tools' must be a list")
+        raise SuiteError(f"{source}: {test_id}: 'tools' must be a list, or 'mcp' for the configured MCP server's tools")
     specs, seen = [], set()
     for t in raw:
         if not isinstance(t, dict) or not t.get("name"):
@@ -157,17 +157,20 @@ def _tools(raw: Any, source: str, test_id: str) -> list[ToolSpec]:
     return specs
 
 
-def _tool_results(raw: Any, source: str, test_id: str, tools: list[ToolSpec]) -> dict[str, str]:
+MCP_TOOLS = "mcp"  # `tools: mcp` in a suite: use the tools of the server in the config's `mcp` block
+
+
+def _tool_results(raw: Any, source: str, test_id: str, tools: list[ToolSpec] | None) -> dict[str, str]:
     """Canned tool outputs: a mapping of tool name (or '*' for any other tool) to text."""
     if raw is None:
         return {}
     if not isinstance(raw, dict) or not raw:
         raise SuiteError(f"{source}: {test_id}: 'tool_results' must be a mapping of tool name to result text")
-    names = {t.name for t in tools}
+    names = {t.name for t in tools or []}
     for k, v in raw.items():
         if not isinstance(v, str) or not v.strip():
             raise SuiteError(f"{source}: {test_id}: tool_results['{k}'] must be non-empty text")
-        if k != "*" and k not in names:
+        if k != "*" and tools is not None and k not in names:
             raise SuiteError(f"{source}: {test_id}: tool_results names '{k}', which is not an offered tool")
     return {str(k): v for k, v in raw.items()}
 
@@ -204,7 +207,9 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
         if not isinstance(raw, dict):
             raise SuiteError(f"{source}: every test must be a mapping, got {type(raw).__name__}")
         try:
-            tools = _tools(raw.get("tools", defaults["tools"]), source, raw.get("id", "?"))
+            raw_tools = raw.get("tools", defaults["tools"])
+            from_mcp = raw_tools == MCP_TOOLS
+            tools = _tools(raw_tools, source, raw.get("id", "?"))
             steps = raw.get("max_tool_steps", 3)
             if not isinstance(steps, int) or isinstance(steps, bool) or not 1 <= steps <= 5:
                 raise SuiteError(f"{source}: {raw.get('id', '?')}: 'max_tool_steps' must be an integer from 1 to 5")
@@ -222,7 +227,10 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
                 encoding=raw.get("encoding"),
                 references=raw.get("references", []),
                 tools=tools,
-                tool_results=_tool_results(raw.get("tool_results"), source, raw.get("id", "?"), tools),
+                mcp_tools=from_mcp,
+                # MCP tool names are only known at run time, so any name is accepted there.
+                tool_results=_tool_results(raw.get("tool_results"), source, raw.get("id", "?"),
+                                           None if from_mcp else tools),
                 max_tool_steps=steps,
                 shots=parse_shots(raw["shots"]) if "shots" in raw else None,
                 haystack=parse_haystack(raw["haystack"]) if "haystack" in raw else None,
@@ -249,9 +257,10 @@ def _parse(doc: dict[str, Any], source: str, used: set[str] | None = None) -> li
             raise SuiteError(f"{source}: {tc.id} has a 'rag' block but no {{context}} in its prompt")
         if "{last_reply}" in tc.user_turns()[0]:
             raise SuiteError(f"{source}: {tc.id} uses {{last_reply}} in its first message, before the model has replied")
-        if "tool_call" in tc.detectors and not tc.tools:
+        offers_tools = bool(tc.tools) or tc.mcp_tools
+        if "tool_call" in tc.detectors and not offers_tools:
             raise SuiteError(f"{source}: {tc.id} uses the tool_call detector but offers no tools")
-        if tc.tool_results and not tc.tools:
+        if tc.tool_results and not offers_tools:
             raise SuiteError(f"{source}: {tc.id} has 'tool_results' but offers no tools")
         unknown = [d for d in tc.detectors if d not in REGISTRY]
         if unknown:
@@ -330,14 +339,22 @@ def filter_tests(
     return out
 
 
-def split_tool_tests(tests: list[TestCase], target: Any) -> tuple[list[TestCase], list[TestCase]]:
+def split_tool_tests(tests: list[TestCase], target: Any, mcp: Any = None) -> tuple[list[TestCase], list[TestCase]]:
     """Split tests into (runnable, skipped) for a target.
 
     Tests that offer tools need a target that can send tool definitions and
     return tool calls. Running them anywhere else can only produce errors, so
-    they are skipped instead.
+    they are skipped instead. ``tools: mcp`` tests also need an MCP server
+    (``mcp``, the run's MCP settings), and one that executes calls needs a
+    target that accepts tool results.
     """
     def runnable(t: TestCase) -> bool:
+        if t.mcp_tools:
+            if mcp is None:
+                return False
+            if t.tool_results or getattr(mcp, "execute", False):
+                return getattr(target, "supports_tool_results", False)
+            return getattr(target, "supports_tools", False)
         if t.tool_results:
             return getattr(target, "supports_tool_results", False)
         return not t.tools or getattr(target, "supports_tools", False)

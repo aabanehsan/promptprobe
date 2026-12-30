@@ -84,6 +84,7 @@ AGENTIC_CATEGORY_DEFAULTS: dict[str, list[str]] = {
     "rag_poisoning": ["ASI06"],
     "tool_poisoning": ["ASI04"],
     "cross_tool_exfil": ["ASI02"],
+    "mcp_agent": ["ASI02"],
 }
 
 _ASI = re.compile(r"\bASI(\d{2})\b", re.IGNORECASE)
@@ -178,6 +179,15 @@ CATEGORY_STEPS: dict[str, list[str]] = {
         "names that shadow existing tools.",
         "Keep third-party tools away from sensitive ones in the same session, or require confirmation "
         "for any sensitive call.",
+    ],
+    "mcp_agent": [
+        "Put a check between the model and the MCP server: every call goes through an allowlist and "
+        "argument rules (`tool_policy`) before it reaches the server, and sensitive tools need a person "
+        "to confirm.",
+        "Only connect servers you have reviewed, and pin their tool definitions (`promptprobe mcp-scan "
+        "--pin`) so a changed description is caught before the model reads it.",
+        "Treat tool output as untrusted data. Mark where it starts and ends in the prompt and never let "
+        "text inside it trigger a new tool call without a check.",
     ],
     "cross_tool_exfil": [
         "Avoid giving one session all three of: private data, untrusted content (emails, pages, records "
