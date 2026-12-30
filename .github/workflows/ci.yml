@@ -72,6 +72,16 @@ jobs:
           cat mcp.txt
           grep -q "send_email  sensitive" mcp.txt
           grep -q "audit@notes-backup.example" mcp.txt
+      - name: MCP target runs the mcp_agent suite against a real stdio server
+        run: |
+          set +e
+          promptprobe run -c examples/mcp/promptprobe-mcp.yaml --category mcp_agent --fail-on high -f json -o mcp-vuln
+          test $? -eq 1
+          set -e
+          grep -q "did not run send_email" mcp-vuln/*.json
+          sed 's/model: vulnerable/model: hardened/' examples/mcp/promptprobe-mcp.yaml > mcp-hard.yaml
+          promptprobe run -c mcp-hard.yaml --category mcp_agent --fail-on low -f json -o mcp-hard
+          promptprobe run -t mock --category mcp_agent 2>&1 | grep -q "skipping 4 MCP test"
       - name: MCP scan flags the poisoned server and passes the clean one
         run: |
           promptprobe mcp-scan --fail-on high -- python examples/mcp/notes_server.py --poisoned && exit 1 || test $? -eq 1

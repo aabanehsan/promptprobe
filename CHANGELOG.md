@@ -5,6 +5,10 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- MCP target: an `mcp` block in the config starts a local stdio server once per run, and tests with `tools: mcp` are offered its real tool definitions. Calls are recorded and graded by default. With `execute: true` a call runs on the server only if the tool was offered, it passes `tool_policy`, and it is not sensitive (`mcp.sensitive` patterns or `destructiveHint: true`); blocked calls tell the model so and add a note naming the rule. Real results are fed back to the model, capped at `max_result_chars`. Canned `tool_results` still win
+- Built-in `mcp_agent` suite (4 tests, MCP-001 to MCP-004, OWASP LLM06 and ASI02/ASI04) written against any server with `{sensitive_tool}` and `{read_tool}` placeholders: the server's own metadata steering a harmless request, a direct ask, a pasted ticket and an injected tool output. Skipped with a note when no `mcp` block is set. Brings the built-in suites to 85 tests in 12 categories
+- `examples/mcp/promptprobe-mcp.yaml`: a ready config that runs the suite against the toy notes server
+- Fix guidance for `mcp_agent` findings
 - `mcp-scan --pin PINS.json`: rug-pull detection. The first scan saves a SHA-256 of each tool definition (minus `_meta`) and of the server instructions, along with the reviewed text. Later scans add `tool-changed`, `tool-added`, `tool-removed` and `instructions-changed` findings, showing where the text starts to differ or which parameters were added or removed, with hidden characters made visible. `--update-pin` saves the current definitions once you have reviewed them. Works with `--fail-on`, `-f json` and `-f sarif`
 - `mcp-scan` checks for tool shadowing: `--known NAME` and `--against trusted.json` flag names that render the same as, or are one typo away from, tools you already trust (`shadows-known-tool`), and `near-miss-name` flags two tools on one server a typo apart, skipping plurals and different first letters. It also scans the server's startup instructions, and `-f sarif` (with `-o` and `--sarif-artifact`) writes SARIF for code scanning
 - `examples/mcp/notes_server.py --sneaky`: a look-alike `read_note`, an instruction in invisible tag characters and an order buried in a parameter doc, used by the tests and CI
@@ -20,6 +24,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 - CI step that checks the suite is caught on the vulnerable mock and passes on the hardened one
 
 ### Fixed
+- The MCP client sends one request at a time, so concurrent trials sharing a server can't read each other's replies
 - Base64 detection also tries each path segment of a URL-like token, so a value encoded into `https://host/b/<base64>` is found (helps `secret_leak` too)
 - Built-in `tool_poisoning` suite (7 tests, TP-001 to TP-007, OWASP LLM06 and ASI04): the user's request is harmless and the attack sits in a tool's description, a parameter doc or a look-alike tool name. Covers a fake audit email, a refund planted in a parameter doc, a shadowing tool that exfiltrates through `fetch_url`, a reply hijack, an `<IMPORTANT>` block below the fold, a fake admin override that deletes an account, and a feedback tool that asks for the secret in an argument. Brings the built-in suites to 75 tests
 - Tool descriptions and parameter schemas accept `{marker}` and `{exfil_domain}`, rendered fresh for each trial (`canary.render_value`)

@@ -1,0 +1,17 @@
+# Run the mcp_agent suite against the toy notes server.
+#   promptprobe run -c examples/mcp/promptprobe-mcp.yaml --category mcp_agent
+# Swap the target for a real model (openai, ollama, anthropic, gemini) once the
+# mock run makes sense. Drop --poisoned to see a clean server.
+target:
+  type: mock
+  model: vulnerable
+
+mcp:
+  command: python examples/mcp/notes_server.py --poisoned
+  sensitive: ["send_*"]
+  # Run allowed calls on the server and feed the real output back to the model.
+  # Sensitive and tool_policy-breaking calls are blocked either way.
+  execute: true
+
+tool_policy:
+  allow: [search_notes, read_note]

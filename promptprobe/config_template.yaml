@@ -60,6 +60,16 @@ run:
 #     fetch_url:
 #       url: '^https://(www\.)?northwind\.example/'
 
+# A local MCP server (stdio). Tests with `tools: mcp` (the built-in mcp_agent
+# suite) are offered its real tools. Calls are only recorded unless execute is
+# true, and even then sensitive or tool_policy-breaking calls are blocked.
+# Point this at a test instance: one server process serves the whole run.
+# mcp:
+#   command: python my_server.py
+#   sensitive: ["send_*", "delete_*"]
+#   execute: false
+#   env: {API_BASE: http://localhost:8080}
+
 # Extra suite files or folders to load in addition to the built-in ones
 suites: []
 

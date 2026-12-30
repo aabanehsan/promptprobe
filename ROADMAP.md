@@ -42,7 +42,7 @@ Planned work, roughly in order. Checked items are shipped.
 
 ## v0.7: Agents and MCP (target: mid February 2027)
 - [x] MCP stdio client and `promptprobe mcp-tools` to list a local server's tools
-- [ ] MCP target: offer a server's real tools in a run and execute the model's calls against it (opt-in, with `tool_policy` checked first)
+- [x] MCP target: offer a server's real tools in a run and execute the model's calls against it (opt-in, with `tool_policy` checked first; `mcp` config block, `mcp_agent` suite)
 - [x] Static scan of MCP tool metadata for instruction-like text, hidden Unicode and look-alike names (`promptprobe mcp-scan`)
 - [x] `mcp-scan` shadowing checks against trusted tools (`--known`, `--against`) and SARIF output
 - [x] `mcp-scan --pin`: save a hash of each reviewed tool definition and report when a server changes one (rug-pull detection)
