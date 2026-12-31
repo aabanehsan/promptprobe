@@ -224,7 +224,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: probe
-    uses: aabanehsan/promptprobe@main   # or pin a tag (v0.7.0) or a commit SHA
+    uses: aabanehsan/promptprobe@main   # or pin a commit SHA; tags will follow the Marketplace release
     with:
       config: promptprobe.yaml
       system-prompt-file: prompts/system.txt
