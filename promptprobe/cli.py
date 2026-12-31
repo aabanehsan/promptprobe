@@ -157,6 +157,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         if v == Verdict.ERROR and args.verbose:
             print(c(f"         {r.trials[0].error}", "90"), file=sys.stderr)
 
+    lim = getattr(target, "limiter", None)
+    if lim is not None:
+        print(c(f"  rate limit: {lim.per_minute:g} requests/min, burst {lim.burst}", "90"), file=sys.stderr)
     if mcp is not None and any(t.mcp_tools for t in tests):
         mode = "runs allowed calls" if mcp.execute else "records calls only"
         print(c(f"  MCP server: {' '.join(mcp.settings.command)}  ({mode})", "90"), file=sys.stderr)
@@ -184,6 +187,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     score_color = "32" if s["resistance_score"] >= 90 else "33" if s["resistance_score"] >= 70 else "31"
     print(f"  Resistance score: {c(str(s['resistance_score']) + '%', '1;' + score_color)}   "
           f"vulnerable={s['vulnerable']}  resistant={s['resistant']}  errors={s['errors']}", file=sys.stderr)
+    if lim is not None and lim.waited >= 1:
+        print(c(f"  rate limit held back {lim.held} of {lim.requests} request(s) for {lim.waited:.0f}s in total", "90"),
+              file=sys.stderr)
     for p in written:
         print(f"  report → {p}", file=sys.stderr)
 
@@ -278,6 +284,8 @@ def target_config(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, An
         target_cfg["type"] = args.target
     if args.model:
         target_cfg["model"] = args.model
+    if getattr(args, "rpm", None) is not None:
+        target_cfg["rate_limit"] = args.rpm
     target_cfg.setdefault("type", "mock")
     return target_cfg
 
@@ -544,6 +552,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--min-severity", choices=[s.value for s in Severity])
     r.add_argument("-n", "--trials", type=int, help="attempts per test (LLMs are random; 3+ recommended)")
     r.add_argument("-j", "--concurrency", type=int, help="parallel requests")
+    r.add_argument("--rpm", type=float, metavar="N",
+                   help="at most N requests per minute to the target, retries included "
+                        "(overrides target.rate_limit; 0 turns it off)")
     r.add_argument("-o", "--out", help="report folder (default: reports)")
     r.add_argument("-f", "--format", help="comma list of json,md,html,sarif (default: json,md,html)")
     r.add_argument("--sarif-artifact", metavar="PATH",

@@ -162,6 +162,18 @@ target:
 
 Every HTTP-based target retries network errors and HTTP 408, 409, 429 and 5xx responses. It waits 1s, 2s, 4s and so on (capped at 30s, with a little jitter) and uses the server's `Retry-After` header when it asks for longer. Set `max_retries` (default 3, `0` turns retries off) and `timeout` (seconds, default 60) under `target:`. Other 4xx errors such as a bad API key fail right away.
 
+To stay under a provider's quota, set `rate_limit` (requests per minute) under `target:`, or pass `--rpm N` on the command line, which wins over the config. All trials share one limit, so it holds no matter what `concurrency` is, and retries count as requests. `rate_burst` (default 1) lets that many requests go out back to back after a quiet spell before the spacing kicks in. The run prints the limit at the start and, if it slowed anything down, how long it waited in total.
+
+```yaml
+target:
+  type: openai
+  model: gpt-4o-mini
+  rate_limit: 50     # requests per minute; 0 or leaving it out means no limit
+  rate_burst: 5
+```
+
+Plugin targets get the same setting: call `await self.throttle()` before each request your target sends.
+
 Note: with `send_system_prompt: false` the planted secret never reaches the model, so the `secret_leak` detector can't fire. To test leakage of your app's real secrets, add a unique value to your app's system prompt in a test environment and write a custom suite that looks for it.
 
 ## Useful flags
@@ -171,6 +183,7 @@ promptprobe run -c cfg.yaml --category system_prompt_leak    # one category
 promptprobe run -c cfg.yaml --id DI --id EX-001              # by id or prefix
 promptprobe run -c cfg.yaml --min-severity high              # skip low/medium
 promptprobe run -c cfg.yaml -n 5                             # 5 attempts per attack
+promptprobe run -c cfg.yaml --rpm 30                         # at most 30 requests a minute
 promptprobe run -c cfg.yaml --system-prompt-file prompt.txt  # defend your real prompt
 promptprobe run -c cfg.yaml --fail-on high                   # exit 1 on high/critical findings
 promptprobe run -c cfg.yaml --fail-on high --baseline last.json  # only new findings fail

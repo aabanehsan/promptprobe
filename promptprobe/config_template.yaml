@@ -37,6 +37,8 @@ target:
   max_tokens: 512
   timeout: 60
   max_retries: 3     # retries on network errors, 408/409/429 and 5xx (exponential backoff, honors Retry-After)
+  # rate_limit: 50   # at most this many requests per minute, retries included (--rpm overrides)
+  # rate_burst: 1    # requests allowed back to back after a quiet spell
 
 # The system prompt you want to defend. promptprobe appends a random
 # "confidential code" to it on every trial so it can tell if anything leaks.

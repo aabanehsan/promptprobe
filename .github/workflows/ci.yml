@@ -24,6 +24,13 @@ jobs:
           promptprobe check -t ollama -m llama3.2 > check.txt
           test $? -eq 2
           grep -q "ollama serve" check.txt
+      - name: Rate limit spaces out requests
+        run: |
+          start=$(date +%s.%N)
+          promptprobe run -t mock -m hardened --id DI --rpm 240 -f json -o rl 2> rl.txt
+          end=$(date +%s.%N)
+          grep -q "rate limit: 240 requests/min" rl.txt
+          python -c "import sys; d=float(sys.argv[2])-float(sys.argv[1]); print(f'{d:.2f}s'); assert d >= 1.5, d" "$start" "$end"
       - name: Smoke test against the hardened mock
         run: promptprobe run -t mock -m hardened --fail-on low -f md -o reports
       - name: Vulnerable mock should be caught

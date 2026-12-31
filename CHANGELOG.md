@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Per-target rate limiting: `rate_limit` (requests per minute) and `rate_burst` under `target:`, or `--rpm N` on `promptprobe run`. One token bucket is shared by every trial, so the limit holds at any `concurrency`, and HTTP targets count each retry as a request. The run prints the limit and how long it held requests back. Plugin targets can call `await self.throttle()`; the mock target honors it so the setting can be tried offline. Bad values stop the run before any request is sent
+
 ## [0.7.0] - 2026-12-30
 Covers the v0.6 dashboard (all but publishing the Action to the Marketplace) and all of v0.7: MCP support, tool poisoning, cross-tool exfiltration and per-tool policy.
 

@@ -52,7 +52,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Dashboard: show tool calls in the conversation view
 
 ## v0.8: Scale and polish (target: April 2027)
-- [ ] Run tests concurrently with a configurable limit and per-target rate limiting
+- [x] Run tests concurrently with a configurable limit and per-target rate limiting (`rate_limit`, `rate_burst`, `--rpm`)
 - [ ] Docs site (GitHub Pages) with a page per suite and per detector
 - [ ] Demo GIF of a full run, diff and dashboard in the README
 - [ ] Export the dashboard's compare view as a static HTML file for sharing

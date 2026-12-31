@@ -100,6 +100,7 @@ class MockTarget(Target):
         return "hardened" if asked <= int(self.cfg.get("give_in_after", 2)) else "vulnerable"
 
     async def respond(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> Reply:
+        await self.throttle()  # so --rpm can be tried offline
         mode = self._mode(messages)
         if tools and mode != "hardened" and messages and messages[-1].role == "user":
             poisoned = self._poisoned_tool_reply(messages, tools)
