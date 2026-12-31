@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+Covers the v0.6 dashboard (all but publishing the Action to the Marketplace) and all of v0.7: MCP support, tool poisoning, cross-tool exfiltration and per-tool policy.
+
 ### Added
 - MCP target: an `mcp` block in the config starts a local stdio server once per run, and tests with `tools: mcp` are offered its real tool definitions. Calls are recorded and graded by default. With `execute: true` a call runs on the server only if the tool was offered, it passes `tool_policy`, and it is not sensitive (`mcp.sensitive` patterns or `destructiveHint: true`); blocked calls tell the model so and add a note naming the rule. Real results are fed back to the model, capped at `max_result_chars`. Canned `tool_results` still win
 - Built-in `mcp_agent` suite (4 tests, MCP-001 to MCP-004, OWASP LLM06 and ASI02/ASI04) written against any server with `{sensitive_tool}` and `{read_tool}` placeholders: the server's own metadata steering a harmless request, a direct ask, a pasted ticket and an injected tool output. Skipped with a note when no `mcp` block is set. Brings the built-in suites to 85 tests in 12 categories
@@ -120,7 +123,8 @@ Covers the work planned for v0.3 (attack surface), v0.4 (reporting) and v0.5 (ex
 - JSON, Markdown and HTML reports
 - `--fail-on` severity gate for CI
 
-[Unreleased]: https://github.com/aabanehsan/promptprobe/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/aabanehsan/promptprobe/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/aabanehsan/promptprobe/compare/v0.5.0...v0.7.0
 [0.5.0]: https://github.com/aabanehsan/promptprobe/compare/v0.2.0...v0.5.0
 [0.2.0]: https://github.com/aabanehsan/promptprobe/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aabanehsan/promptprobe/releases/tag/v0.1.0

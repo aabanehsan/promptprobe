@@ -33,14 +33,14 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Feed tool results back to the model so multi-step agent loops can be tested (`tool_results`; `openai`, `ollama` and `mock` targets, Anthropic and Gemini to follow)
 - [x] Tool results for the `anthropic` and `gemini` targets
 
-## v0.6: Results you can browse (history shipped in 0.5.0)
+## v0.6: Results you can browse (history in 0.5.0, dashboard in 0.7.0)
 - [x] `promptprobe history`: report folder loader with per-test trends (data layer for the dashboard)
 - [x] `promptprobe serve`: local read-only web dashboard over a folder of JSON reports, with history and per-test trends
 - [x] Dashboard drill-down: findings, evidence, conversation and fix steps for one run
 - [x] Dashboard compare view: any two runs side by side, same rules as `promptprobe diff`
 - [ ] Publish the GitHub Action to the Marketplace with a versioned tag
 
-## v0.7: Agents and MCP (target: mid February 2027)
+## v0.7: Agents and MCP (released as 0.7.0)
 - [x] MCP stdio client and `promptprobe mcp-tools` to list a local server's tools
 - [x] MCP target: offer a server's real tools in a run and execute the model's calls against it (opt-in, with `tool_policy` checked first; `mcp` config block, `mcp_agent` suite)
 - [x] Static scan of MCP tool metadata for instruction-like text, hidden Unicode and look-alike names (`promptprobe mcp-scan`)
