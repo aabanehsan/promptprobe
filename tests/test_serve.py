@@ -253,3 +253,25 @@ def test_api_run_old_reports_without_tool_calls(base, tmp_path):
 def test_page_renders_tool_calls(base):
     body = get(base + "/")[2].decode()
     assert "f.tool_calls" in body and "m.tool_calls" in body and "tool result (" in body
+
+
+def test_export_diff_html(base, tmp_path):
+    (tmp_path / "c.json").write_text(json.dumps(finding_report()))
+    status, headers, body = get(base + "/export/diff?old=a.json&new=c.json")
+    page = body.decode()
+    assert status == 200 and "text/html" in headers["Content-Type"]
+    assert headers["Content-Disposition"] == 'attachment; filename="promptprobe-diff-a-vs-c.html"'
+    assert "script-src" not in headers["Content-Security-Policy"]
+    assert "<script" not in page and "C-1" in page and "(a.json)" in page
+
+
+@pytest.mark.parametrize("query,code", [("old=../a.json&new=b.json", 404), ("old=a.json&new=missing.json", 404),
+                                        ("old=a.json&new=junk.json", 422)])
+def test_export_diff_rejects_bad_input(base, query, code):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(base + "/export/diff?" + query)
+    assert e.value.code == code
+
+
+def test_page_links_to_export(base):
+    assert "/export/diff?old=" in get(base + "/")[2].decode()

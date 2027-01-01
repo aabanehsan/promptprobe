@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .diff import DiffError, diff_reports
+from .diff import DiffError, ReportDiff, diff_reports
 
 
 @dataclass
@@ -300,10 +300,21 @@ def load_diff(folder: str | Path, old: str, new: str) -> dict[str, Any]:
     run report). Returns ``promptprobe.diff``'s JSON shape plus the two file
     names, so the page and ``promptprobe diff -f json`` agree on every status.
     """
+    rd, a, b = load_diff_report(folder, old, new)
+    d = rd.to_dict()
+    d["old"]["path"], d["new"]["path"] = a, b
+    return d
+
+
+def load_diff_report(folder: str | Path, old: str, new: str) -> tuple[ReportDiff, str, str]:
+    """Like ``load_diff`` but returns the ``ReportDiff`` and both file names.
+
+    Used by the dashboard's static HTML export, which renders with
+    ``promptprobe.diff.render_html``.
+    """
     a, b = _resolve(folder, old), _resolve(folder, new)
     try:
-        d = diff_reports(_read(a), _read(b)).to_dict()
+        rd = diff_reports(_read(a), _read(b))
     except DiffError as e:
         raise ValueError(str(e)) from None
-    d["old"]["path"], d["new"]["path"] = a.name, b.name
-    return d
+    return rd, a.name, b.name

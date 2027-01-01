@@ -5,6 +5,9 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `promptprobe diff -f html`: the comparison as one static page for sharing, in the dashboard's theme. Verdict changes worst first, unchanged tests in a collapsed section (`--all` opens it). No scripts, no network requests, every report value escaped, and a meta Content-Security-Policy that blocks scripts
+- `promptprobe serve`: an **export html** link in the compare panel, served from `/export/diff?old=A.json&new=B.json` as a download with a script-free CSP. Same file rules as `/api/diff`
+- `history.load_diff_report()`: returns the `ReportDiff` and both file names
 - Per-target rate limiting: `rate_limit` (requests per minute) and `rate_burst` under `target:`, or `--rpm N` on `promptprobe run`. One token bucket is shared by every trial, so the limit holds at any `concurrency`, and HTTP targets count each retry as a request. The run prints the limit and how long it held requests back. Plugin targets can call `await self.throttle()`; the mock target honors it so the setting can be tried offline. Bad values stop the run before any request is sent
 
 ## [0.7.0] - 2026-12-30

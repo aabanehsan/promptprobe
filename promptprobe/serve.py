@@ -13,6 +13,8 @@ It binds to 127.0.0.1 by default. Reports contain model output, so pass
                        directly inside the folder; nothing else is readable)
     GET /api/diff      compare two reports (?old=A.json&new=B.json, same
                        file rules as /api/run)
+    GET /export/diff   the same comparison as one static HTML page, sent as a
+                       download (?old=A.json&new=B.json); it has no scripts
     GET /healthz       "ok"
 """
 
@@ -23,7 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .history import load_diff, load_history, load_run
+from .diff import render_html
+from .history import load_diff, load_diff_report, load_history, load_run
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -168,6 +171,8 @@ async function compare(){
   head.appendChild(el("span",{},"score "+d.old.resistance_score+"% -> "+d.new.resistance_score+"% "));
   head.appendChild(el("span",{"class":delta<0?"worse":delta>0?"better":"flat"},"("+(delta>0?"+":"")+delta+")"));
   head.appendChild(el("div",{"class":"k"},Object.keys(c).filter(k=>c[k]).map(k=>k+"="+c[k]).join("  ")||"no tests"));
+  const ex=el("a",{href:"/export/diff?old="+encodeURIComponent(o)+"&new="+encodeURIComponent(n),download:""},"export html");
+  head.appendChild(el("div",{},"")).appendChild(ex);
   box.replaceChildren(head);
   const all=$("call").checked,rows=d.tests.filter(t=>all||t.status!=="unchanged");
   if(rows.length===0){box.appendChild(el("div",{"class":"better"},"no verdict changes"));return}
@@ -212,13 +217,16 @@ def make_handler(folder: Path):
     class Handler(BaseHTTPRequestHandler):
         server_version = "promptprobe"
 
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict[str, str] | None = None) -> None:
             self.send_response(code)
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+            if "Content-Security-Policy" not in (extra or {}):
+                self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -250,6 +258,22 @@ def make_handler(folder: Path):
                     self._send(422, json.dumps({"error": str(e)}).encode(), "application/json")
                     return
                 self._send(200, json.dumps(detail).encode(), "application/json")
+            elif url.path == "/export/diff":
+                q = parse_qs(url.query)
+                try:
+                    rd, a, b = load_diff_report(folder, q.get("old", [""])[0], q.get("new", [""])[0])
+                except LookupError:
+                    self._send(404, b"no such report in this folder", "text/plain")
+                    return
+                except ValueError as e:
+                    self._send(422, str(e).encode(), "text/plain; charset=utf-8")
+                    return
+                page = render_html(rd, old_name=a, new_name=b)
+                name = f"promptprobe-diff-{a[:-5]}-vs-{b[:-5]}.html"
+                safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in name)
+                self._send(200, page.encode(), "text/html; charset=utf-8",
+                           {"Content-Disposition": f'attachment; filename="{safe}"',
+                            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
             else:
                 self._send(404, b"not found", "text/plain")
 

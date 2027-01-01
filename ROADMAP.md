@@ -55,7 +55,7 @@ Planned work, roughly in order. Checked items are shipped.
 - [x] Run tests concurrently with a configurable limit and per-target rate limiting (`rate_limit`, `rate_burst`, `--rpm`)
 - [ ] Docs site (GitHub Pages) with a page per suite and per detector
 - [ ] Demo GIF of a full run, diff and dashboard in the README
-- [ ] Export the dashboard's compare view as a static HTML file for sharing
+- [x] Export the dashboard's compare view as a static HTML file for sharing (`diff -f html`, **export html** in the dashboard)
 
 ## Done
 - [x] v0.1.0: 39 attacks across 6 categories, canary detectors, JSON/Markdown/HTML reports, `--fail-on` CI gate

@@ -205,7 +205,7 @@ For agent tests the conversation shows each tool call the model asked for, with 
 
 ![a tool-abuse finding in promptprobe serve: the poisoned lookup_order result leads to a send_email call](docs/img/dashboard-tools.png)
 
-**compare two runs** puts any two reports in the folder side by side. It defaults to the last two runs, shows the score change and lists every test whose verdict moved: regressions, fixes, tests still vulnerable, errors, and tests added or removed, worst severity first. It uses the same rules as `promptprobe diff`, so the page and your CI gate agree. Tick **show unchanged** to see the rest.
+**compare two runs** puts any two reports in the folder side by side. It defaults to the last two runs, shows the score change and lists every test whose verdict moved: regressions, fixes, tests still vulnerable, errors, and tests added or removed, worst severity first. It uses the same rules as `promptprobe diff`, so the page and your CI gate agree. Tick **show unchanged** to see the rest. **export html** downloads the comparison as the same static page `promptprobe diff -f html` writes.
 
 ![comparing a vulnerable run with a later one in promptprobe serve](docs/img/dashboard-compare.png)
 
@@ -338,8 +338,11 @@ Each test lands in one bucket:
 ```bash
 promptprobe diff old.json new.json -f md -o diff.md          # markdown table for a PR comment
 promptprobe diff old.json new.json -f json                   # machine-readable
+promptprobe diff old.json new.json -f html -o diff.html     # one static page to share
 promptprobe diff old.json new.json --fail-on-regression high # exit 1 on new high/critical findings
 ```
+
+`-f html` writes a single page in the same dark theme as the dashboard: the score change, every verdict change worst first, and the unchanged tests in a collapsed section (`--all` opens it). It has no scripts and loads nothing from the network, and a Content-Security-Policy tag blocks scripts in case model output ever slips through unescaped, so it is safe to attach to a ticket or send to someone who doesn't have promptprobe.
 
 `--fail-on-regression` with no value means any severity. Exit codes: 0 no blocking regressions, 1 regressions found, 2 bad input. A single trial can flip on randomness alone, so run both sides with `-n 3` or more before trusting a one-off regression.
 
