@@ -6,6 +6,7 @@
     promptprobe run -c promptprobe.yaml -f sarif -o reports   # for GitHub code scanning
     promptprobe run -c promptprobe.yaml --baseline last.json --fail-on high  # fail only on new findings
     promptprobe diff old.json new.json --fail-on-regression high   # compare two runs
+    promptprobe diff old.json new.json -f html -o diff.html         # shareable static page
     promptprobe check -t ollama -m llama3.2            # make sure the target answers
     promptprobe list                                   # show available tests
     promptprobe plugins --plugin my_checks.py          # show detectors and targets, including plugins
@@ -29,7 +30,7 @@ import yaml
 
 from . import __version__
 from .canary import DEFAULT_SYSTEM_PROMPT
-from .diff import DiffError, diff_reports, load_report, render_json, render_markdown, render_text
+from .diff import DiffError, diff_reports, load_report, render_html, render_json, render_markdown, render_text
 from .mcp import MCPError
 from .mcp_run import MCPConfigError, MCPSession, load_mcp_settings
 from .models import Severity, TestResult, Verdict
@@ -226,6 +227,8 @@ def cmd_diff(args: argparse.Namespace) -> int:
         out = render_json(d)
     elif args.format == "md":
         out = render_markdown(d, show_unchanged=args.all)
+    elif args.format == "html":
+        out = render_html(d, old_name=Path(args.old).name, new_name=Path(args.new).name, show_unchanged=args.all)
     else:
         out = render_text(d, show_unchanged=args.all)
     if args.out:
@@ -571,7 +574,8 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("diff", help="compare two JSON reports and flag regressions")
     d.add_argument("old", help="baseline report (promptprobe-*.json)")
     d.add_argument("new", help="new report to compare against the baseline")
-    d.add_argument("-f", "--format", choices=["text", "md", "json"], default="text")
+    d.add_argument("-f", "--format", choices=["text", "md", "json", "html"], default="text",
+                   help="html writes one static page with no scripts, for sharing")
     d.add_argument("-o", "--out", help="write the diff to this file instead of stdout")
     d.add_argument("--all", action="store_true", help="also list tests that did not change")
     d.add_argument("--fail-on-regression", nargs="?", const="low", choices=[s.value for s in Severity],

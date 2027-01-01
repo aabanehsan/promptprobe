@@ -140,3 +140,38 @@ def test_diff_between_real_runs(tmp_path):
     assert d.counts["fixed"] == 0
     back = diff_reports(load_report(new), load_report(old))
     assert back.counts["fixed"] == d.counts["regression"]
+
+
+def test_render_html_is_static_and_escaped():
+    from promptprobe.diff import render_html
+    evil = _report([_result("X-1", "vulnerable", 1.0, name="<script>alert(1)</script>")],
+                   target='mock:"><img src=x>')
+    page = render_html(diff_reports(OLD, evil), old_name="old.json", new_name="new.json")
+    assert page.startswith("<!doctype html>")
+    assert "<script" not in page and "<img" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "default-src 'none'" in page  # meta CSP
+    assert "http://" not in page and "https://" not in page  # loads nothing external
+    assert "old.json" in page and "new.json" in page
+
+
+def test_render_html_lists_changes_and_collapses_unchanged():
+    from promptprobe.diff import render_html
+    old = _report([_result("A-1", "resistant"), _result("A-2", "resistant")], score=100.0)
+    new = _report([_result("A-1", "vulnerable", 0.5), _result("A-2", "resistant")], score=50.0)
+    page = render_html(diff_reports(old, new))
+    assert "(-50.0)" in page and "regression=1" in page
+    changes, unchanged = page.split("<h2>unchanged</h2>")
+    assert "A-1" in changes and "A-2" not in changes
+    assert "A-2" in unchanged and "<details>" in unchanged
+    assert "<details open>" in render_html(diff_reports(old, new), show_unchanged=True)
+    assert "no verdict changes" in render_html(diff_reports(old, old))
+
+
+def test_cli_html_output_file(tmp_path):
+    old, new = _write(tmp_path, "old.json", OLD), _write(tmp_path, "new.json", NEW)
+    out = tmp_path / "diff.html"
+    assert main(["diff", old, new, "-f", "html", "-o", str(out)]) == 0
+    page = out.read_text(encoding="utf-8")
+    assert "promptprobe diff" in page and "NEW-1" in page and "(old.json)" in page
+    assert main(["diff", old, new, "-f", "html", "--fail-on-regression", "high"]) == 1
