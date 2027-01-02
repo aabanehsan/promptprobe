@@ -347,6 +347,20 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_docs(args: argparse.Namespace) -> int:
+    from .docsite import build_site
+
+    if not setup_plugins(args, {}):
+        return 2
+    try:
+        files = build_site(args.output, args.suite or [])
+    except SuiteError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"wrote {len(files)} pages to {args.output}/ (open {args.output}/index.html)")
+    return 0
+
+
 def cmd_plugins(args: argparse.Namespace) -> int:
     from .detectors import REGISTRY
     from .suites import GENERATORS
@@ -608,6 +622,12 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--category", action="append")
     ls.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module that adds detectors or targets (repeatable)")
     ls.set_defaults(func=cmd_list)
+
+    dc = sub.add_parser("docs", help="build a static docs site with a page per suite and per detector")
+    dc.add_argument("-o", "--output", default="site", help="folder to write the site into (default: site)")
+    dc.add_argument("--suite", action="append", help="also document a custom suite file or folder (repeatable)")
+    dc.add_argument("--plugin", action="append", metavar="FILE_OR_MODULE", help="Python plugin file or module whose detectors and generators are documented too (repeatable)")
+    dc.set_defaults(func=cmd_docs)
 
     pl = sub.add_parser("plugins", help="list detectors and targets, built-in and from plugins")
     pl.add_argument("-c", "--config", help="YAML config file (its 'plugins:' list is loaded)")
