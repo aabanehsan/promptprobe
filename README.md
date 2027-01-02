@@ -82,6 +82,15 @@ Agent findings are also linked to the [OWASP Top 10 for Agentic Applications (20
 
 Run `promptprobe list` to see all of them. Each test is mapped to its OWASP LLM Top 10 category in the report.
 
+### Browsable docs for every suite and detector
+
+```console
+$ promptprobe docs -o site
+wrote 20 pages to site/ (open site/index.html)
+```
+
+`promptprobe docs` builds a static site from the code itself: an index, one page per suite (its description, OWASP and agentic mappings, fix steps, and a card per test with the tools it offers, how the attack is delivered and what it sends) and one page per detector (what it flags, how to fix a finding, and every test that uses it). Add `--suite` or `--plugin` to document your own attacks and detectors too. The pages have no scripts and link to each other with relative paths, so the folder works from disk or any static host. CI builds it on every push and keeps it as the `docs-site` artifact.
+
 ## Install
 
 ```bash
@@ -809,7 +818,7 @@ A plugin is Python code that runs with your permissions. Only load plugins you h
 
 ```
 promptprobe/
-  cli.py            argparse CLI (run, check, diff, history, serve, list, plugins, mcp-tools, mcp-scan, init)
+  cli.py            argparse CLI (run, check, diff, history, serve, list, docs, plugins, mcp-tools, mcp-scan, init)
   plugins.py        plugin loading and the @detector / @target decorators for plugins
   preflight.py      `check`: one harmless request plus hints for common target failures
   runner.py         async runner: trials, concurrency, multi-turn conversations
@@ -824,6 +833,7 @@ promptprobe/
   mcp_pin.py        pinned tool definitions for mcp-scan --pin (rug-pull detection)
   mcp_run.py        the `mcp` config block: a real server's tools in a run, opt-in execution behind tool_policy
   remediation.py    fix guidance per detector and category, OWASP LLM Top 10 links
+  docsite.py        `docs`: static site with a page per suite and per detector
   targets/          openai-compatible, anthropic, gemini, generic http, mock
   suites/           the built-in attack YAML files
   report/           JSON, Markdown, HTML and SARIF writers

@@ -5,6 +5,7 @@ All notable changes to this project are listed here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- `promptprobe docs -o site`: a static docs site built from the shipped code. One page per suite (header comment from the YAML, OWASP and agentic mappings, category fix steps, and a card per test with severity, offered tools with sensitive ones marked, delivery technique, detectors and the text it sends) and one page per detector (docstring, fix steps, every test that uses it, linked to the test's card). `--suite` and `--plugin` add your own. No scripts, relative links, a script-blocking CSP and a `.nojekyll` file for GitHub Pages. CI builds it and uploads it as the `docs-site` artifact
 - `promptprobe diff -f html`: the comparison as one static page for sharing, in the dashboard's theme. Verdict changes worst first, unchanged tests in a collapsed section (`--all` opens it). No scripts, no network requests, every report value escaped, and a meta Content-Security-Policy that blocks scripts
 - `promptprobe serve`: an **export html** link in the compare panel, served from `/export/diff?old=A.json&new=B.json` as a download with a script-free CSP. Same file rules as `/api/diff`
 - `history.load_diff_report()`: returns the `ReportDiff` and both file names

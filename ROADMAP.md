@@ -54,6 +54,8 @@ Planned work, roughly in order. Checked items are shipped.
 ## v0.8: Scale and polish (target: April 2027)
 - [x] Run tests concurrently with a configurable limit and per-target rate limiting (`rate_limit`, `rate_burst`, `--rpm`)
 - [ ] Docs site (GitHub Pages) with a page per suite and per detector
+  - [x] `promptprobe docs` generator, built in CI as an artifact
+  - [ ] Pages deploy workflow and getting-started pages (install, config, CI)
 - [ ] Demo GIF of a full run, diff and dashboard in the README
 - [x] Export the dashboard's compare view as a static HTML file for sharing (`diff -f html`, **export html** in the dashboard)
 

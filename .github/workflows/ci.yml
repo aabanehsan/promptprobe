@@ -17,6 +17,20 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+      - name: Build the docs site
+        run: |
+          promptprobe docs -o site
+          test -f site/index.html
+          test -f site/suites/tool_abuse.html
+          test -f site/detectors/canary_echo.html
+          if grep -rqi "<script" site; then echo "script tag in docs"; exit 1; fi
+      - name: Upload the docs site
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-site
+          path: site
+          include-hidden-files: true
       - name: Preflight check passes against the mock, fails on a dead Ollama
         run: |
           promptprobe check -t mock -m hardened
